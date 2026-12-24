@@ -89,7 +89,7 @@ pub struct Throw {
 
 /// One object as a reader sees it. When its face is hidden from the reader,
 /// `proto`, `state` and `value` are `None`; position and owner are always public.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ObjectView {
     pub id: ObjectId,
@@ -103,15 +103,23 @@ pub struct ObjectView {
 
 /// Which objects `TableView::objects` returns. `proto` and `state` never match
 /// objects whose face the reader can't see.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Filter {
     #[serde(default)]
     pub proto: Option<String>,
     /// `Some(None)`: objects with no owner.
-    #[serde(default, deserialize_with = "present")]
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub owner: Option<Option<String>>,
     /// `Some(None)`: objects of prototypes without states.
-    #[serde(default, deserialize_with = "present")]
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub state: Option<Option<String>>,
     #[serde(default)]
     pub zone: Option<String>,
@@ -139,7 +147,7 @@ impl Filter {
     }
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SpawnOptions {
     #[serde(default)]

@@ -4,15 +4,18 @@
 //! verdicts, hints, computer players' choices, state, turn, result, match, take-backs, status lines and
 //! panels; at the end, each viewer's objects (aliases included) and log.
 
+mod common;
+
 use std::collections::BTreeMap;
 use std::fmt::Debug;
 use std::path::Path;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use opentabletop_engine::{
     Action, GameResult, Location, ObjectId, Panel, Room, RoomConfig, Rules, Seed, Verdict,
 };
-use opentabletop_script::{Limits, Pack};
+use opentabletop_script::{Limits, Program};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
@@ -85,7 +88,7 @@ struct Player {
     expected: Map<String, Value>,
     seats: Vec<String>,
     /// Time spent in each kind of call, to see where QuickJS is slow.
-    timings: BTreeMap<&'static str, (u32, Duration)>,
+    timings: Timings,
 }
 
 impl Player {
@@ -225,14 +228,25 @@ impl Player {
     }
 }
 
-fn play(path: &Path) -> BTreeMap<&'static str, (u32, Duration)> {
+fn read(path: &Path) -> (String, Replay) {
     let name = path.file_stem().unwrap().to_string_lossy().into_owned();
     let replay: Replay = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/packs");
-    let js = std::fs::read_to_string(dir.join(format!("{}.js", replay.pack))).unwrap();
+    (name, replay)
+}
 
+fn bundle(pack: &str) -> Program {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/packs");
+    let js = std::fs::read_to_string(dir.join(format!("{pack}.js"))).unwrap();
+    Program::Script(js.into())
+}
+
+type Timings = BTreeMap<&'static str, (u32, Duration)>;
+
+fn play(name: String, replay: Replay, program: &Program) -> Timings {
     let t = Instant::now();
-    let pack = Pack::load(&js, Limits::default()).unwrap_or_else(|e| panic!("{name}: {e}"));
+    let pack = program
+        .start(Limits::default())
+        .unwrap_or_else(|e| panic!("{name}: {e}"));
     let load = t.elapsed();
     let rules = pack.rules.map(|r| Box::new(r) as Box<dyn Rules>);
     let config = RoomConfig {
@@ -277,8 +291,16 @@ fn play(path: &Path) -> BTreeMap<&'static str, (u32, Duration)> {
     p.timings
 }
 
+/// Hooks are held to their time limits, so the tests here (one of which builds
+/// a pack first) don't compete for the processor.
+fn one_at_a_time() -> MutexGuard<'static, ()> {
+    static TURN: Mutex<()> = Mutex::new(());
+    TURN.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 #[test]
 fn every_replay_plays_the_same_on_the_engine() {
+    let _turn = one_at_a_time();
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/replays");
     let mut paths: Vec<_> = std::fs::read_dir(dir)
         .unwrap()
@@ -288,11 +310,29 @@ fn every_replay_plays_the_same_on_the_engine() {
     paths.sort();
     assert!(!paths.is_empty(), "no replays: npm run fixtures");
     for path in paths {
-        for (what, (n, total)) in play(&path) {
-            println!(
-                "  {what:>8}: {n:>4} calls, {:>8.3} ms each",
-                total.as_secs_f64() * 1000.0 / f64::from(n)
-            );
-        }
+        let (name, replay) = read(&path);
+        let program = bundle(&replay.pack);
+        report(play(name, replay, &program));
+    }
+}
+
+/// The game in Rust is the same game, so its recording is the same one.
+#[test]
+fn four_in_a_row_in_rust_plays_its_replay_the_same() {
+    let _turn = one_at_a_time();
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/replays");
+    let (name, replay) = read(&dir.join("four-in-a-row.json"));
+    let choices = replay.steps.iter().filter(|s| s.bot.is_some()).count();
+    assert!(choices > 10, "the computer chose {choices} times");
+    let program = Program::compile(common::four_in_a_row()).unwrap();
+    report(play(format!("{name} in Rust"), replay, &program));
+}
+
+fn report(timings: Timings) {
+    for (what, (n, total)) in timings {
+        println!(
+            "  {what:>8}: {n:>4} calls, {:>8.3} ms each",
+            total.as_secs_f64() * 1000.0 / f64::from(n)
+        );
     }
 }
