@@ -22,11 +22,13 @@ export interface TableObject<N extends Names = Names> {
   readonly state: N["state"] | null;
   readonly faceUp: boolean;
   readonly location: Location<N["zone"]>;
-  /** For dice: the face up once it has settled; null before the first roll and while rolling. */
+  /** For dice: the face up once it has settled, or been turned up; null before that and while rolling. */
   readonly value: number | null;
+  /** What's written on it, if anything: given when it was spawned. */
+  readonly text?: string;
 }
 
-/** An object as one seat sees it: if its face is hidden from them, `proto`, `state` and `value` are null. */
+/** An object as one seat sees it: if its face is hidden from them, `proto`, `state` and `value` are null, and `text` is missing. */
 export interface SeenObject<N extends Names = Names> extends Omit<TableObject<N>, "proto"> {
   readonly proto: N["proto"] | null;
 }
@@ -83,6 +85,8 @@ export interface SpawnOptions<N extends Names = Names> {
   readonly owner?: N["seat"];
   readonly state?: N["state"];
   readonly faceUp?: boolean;
+  /** Written on its face, for a card: a word, say. The same kind of card can then have any. */
+  readonly text?: string;
 }
 
 /**
@@ -99,6 +103,8 @@ export interface Table<N extends Names = Names> extends ReadonlyTable<N> {
   remove(id: ObjectId): void;
   setState(id: ObjectId, state: N["state"]): TableObject<N>;
   setOwner(id: ObjectId, owner: N["seat"] | null): TableObject<N>;
+  /** Turns a die so that it shows `value`, without throwing it: a counter, or a copy of one that was thrown. */
+  setValue(id: ObjectId, value: number): TableObject<N>;
   flip(id: ObjectId, faceUp?: boolean): TableObject<N>;
   /** Reorders a pile with the room's seeded RNG. Seals take-backs. */
   shuffle(pile: N["zone"]): void;

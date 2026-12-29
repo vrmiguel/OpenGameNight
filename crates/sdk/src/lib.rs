@@ -34,7 +34,7 @@ use serde::de::DeserializeOwned;
 pub use context::{
     BotCtx, Grid, HandleCtx, Info, Match, Random, SeenTable, SetupCtx, Table, ViewCtx,
 };
-pub use opentabletop_engine::ui::{PanelPlace, Tone, UiNode, text};
+pub use opentabletop_engine::ui::{PanelPlace, Tone, UiNode, button, text};
 pub use opentabletop_engine::{
     Action, Cell, Filter, GameRecord, GameResult, Intent, Location, ObjectId, ObjectView, Panel,
     SpawnOptions,

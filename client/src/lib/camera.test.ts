@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { FARTHEST, framing, nearest, screenOf } from "./camera.ts";
+import { PerspectiveCamera, Vector3 } from "three";
+import { FARTHEST, FIELD, type Framing, closeUp, focusOf, framing, nearest, screenOf, sharedFocus } from "./camera.ts";
 import { Layout, toward } from "./layout.ts";
 import type { Manifest } from "./protocol";
 
@@ -95,4 +96,75 @@ test("however far the camera goes, cards on each other are told apart, and nothi
       assert.ok(step < 0.003, `${pack} at ${distance}: ${step} cm`);
     }
   }
+});
+
+test("a close look at a seat's own zone shows all of it, near the bottom, from behind the seat", () => {
+  const seats = [0, 90, 180, 270].map((side, i) => ({ id: `p${i}`, name: "", color: "#000", side }));
+  const mats = new Layout({
+    id: "mats",
+    name: "Mats",
+    version: "0.0.0",
+    sdk: 0,
+    seats,
+    assets: {},
+    prototypes: {},
+    zones: Object.fromEntries(
+      seats.map(({ id, side }) => {
+        const [x, z] = toward(side);
+        return [id, { kind: "grid", at: [x * 47, z * 47], rotation: side, cols: 15, rows: 20, cell: 2.6 }];
+      }),
+    ),
+  });
+  for (const { id, side } of seats) {
+    for (const [aspect, screen] of [[390 / 844, "tall"], [844 / 390, "short"], [1.6, "usual"], [1, "usual"]] as const) {
+      const { position, target } = closeUp(mats, id, side, aspect, screen);
+      const camera = new PerspectiveCamera(FIELD, aspect, 1, 1000);
+      camera.position.set(...position);
+      camera.lookAt(...target);
+      camera.updateMatrixWorld();
+      const seen = [[0, 0], [14, 0], [0, 19], [14, 19]].map(([col, row]) => {
+        const [x, z] = mats.cellCentre(id, col!, row!);
+        return new Vector3(x, 0, z).project(camera);
+      });
+      for (const { x, y } of seen) assert.ok(Math.abs(x) < 1 && y > -0.8 && y < 0.85, `${id}, ${screen}: ${x}, ${y}`);
+      // Its first row at the bottom, its first column to the left.
+      assert.ok(seen[0]!.y < seen[2]!.y && seen[0]!.x < seen[1]!.x);
+      // No farther than it has to be: it fills the screen one way or the other.
+      const [wide, high] = [seen[1]!.x - seen[0]!.x, seen[2]!.y - seen[0]!.y];
+      assert.ok(wide > 1 || high > 1, `${id}, ${screen}: ${wide} by ${high}`);
+    }
+  }
+});
+
+test("a part of the table fits in what panels leave free, as large as it can be", () => {
+  const dice = layout("five-dice");
+  const focus = focusOf(dice.manifest, "p1");
+  assert.ok(focus && typeof focus === "object");
+  const [w, d] = focus.size;
+  for (const [width, height, top, right, bottom] of [[1280, 800, 64, 302, 80], [390, 844, 92, 0, 340], [375, 640, 92, 0, 340], [844, 390, 48, 320, 110]] as const) {
+    const name = `${width} by ${height}`;
+    const covered = { top: top / height, right: right / width, bottom: bottom / height };
+    const { position, target }: Framing = closeUp(dice, focus, 0, width / height, screenOf(width, height), covered);
+    const camera = new PerspectiveCamera(FIELD, width / height, 1, 1000);
+    camera.position.set(...position);
+    camera.lookAt(...target);
+    camera.updateMatrixWorld();
+    // In pixels; the scene slides the picture half of what's covered to the left.
+    const seen = [[-w / 2, -d / 2], [w / 2, -d / 2], [-w / 2, d / 2], [w / 2, d / 2]].map(([x, z]) => {
+      const p: Vector3 = new Vector3(focus.at[0] + x!, 0, focus.at[1] + z!).project(camera);
+      return { x: ((p.x + 1) * width) / 2 - right / 2, y: ((1 - p.y) * height) / 2 };
+    });
+    for (const { x, y } of seen) assert.ok(x > 0 && x < width - right && y > top && y < height - bottom, `${name}: ${x}, ${y}`);
+    const wide = (seen[3]!.x - seen[2]!.x) / (width - right);
+    const high = (seen[2]!.y - seen[0]!.y) / (height - top - bottom);
+    assert.ok(wide > 0.9 || high > 0.85, `${name}: ${wide} by ${high} of what's free`);
+  }
+});
+
+test("a spectator starts on what every seat starts on, if they all start on the same", () => {
+  const [dice, letters, chess] = ["five-dice", "loose-letters", "chess"].map((p) => layout(p).manifest);
+  assert.ok(sharedFocus(dice!) && !sharedFocus(letters!) && !sharedFocus(chess!));
+  assert.deepEqual(focusOf(dice!, null), focusOf(dice!, "p2"));
+  assert.equal(focusOf(letters!, null), undefined);
+  assert.equal(focusOf(chess!, "white"), undefined);
 });

@@ -1,7 +1,7 @@
 // The packs' own art, drawn here so that it's ours to give away: card faces
 // and backs, and boards. `npm run art` writes it into each pack's assets
-// folder; games/assets.test.ts fails while it is out of date. Chess's pieces
-// and Ludo's pawns are models built with zizi3d from their games' art/ folders
+// folder; games/assets.test.ts fails while it is out of date. Models (chess's
+// pieces, Backgammon's case) are built with zizi3d from their games' art/ folders
 // (`npm run pieces`), and Arcana's cards are made from scans of an old deck
 // (`npm run tarot`).
 //
@@ -153,22 +153,78 @@ export const checkersBoard = () => squares("#e8dcc0", "#2f5a3f", false);
  * the middle out toward each long edge, as the client stacks checkers on them.
  * Row 0 (+Z, the bottom of the image) is White's side.
  */
+/** Leather's grain, as noise to lay over a colour. */
+const grain = (id: string, seed: number, depth: number) =>
+  `<filter id="${id}" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">\n` +
+  `<feTurbulence type="fractalNoise" baseFrequency=".32 .36" numOctaves="4" seed="${seed}"/>\n` +
+  `<feColorMatrix values="0 0 0 0 .03  0 0 0 0 .03  0 0 0 0 .05  ${depth} 0 0 0 ${-depth * 0.36}"/>\n` +
+  `</filter>\n`;
+
+/**
+ * The floor of backgammon's case, 59 by 42.4 cm at 40 to the centimetre: the
+ * field with its points, wide ends at the outer edge, and the gutter for what's
+ * out of play. The case's walls and bar (games/backgammon/art/case.py) cover its
+ * edges; its points are the cells of `points` in the game's manifest.
+ */
 export function backgammonBoard(): string {
-  const parts = [`<rect width="560" height="300" fill="${WOOD}"/>`, `<rect x="20" y="10" width="520" height="280" fill="#1f4a33"/>`];
+  const [w, d] = [2360, 1696];
+  // From the table's centimetres, the middle of the bar at 0, 0.
+  const x = (cm: number) => +((cm + 26.7) * 40).toFixed(1);
+  const z = (cm: number) => +((cm + 21.2) * 40).toFixed(1);
+  const parts = [
+    grain("hide", 7, 0.7),
+    `<rect width="${w}" height="${d}" fill="#35505c"/>`,
+    `<rect x="${x(26.5)}" y="0" width="${w - x(26.5)}" height="${d}" fill="#2a2320"/>`,
+  ];
   for (let col = 0; col < 13; col++) {
     if (col === 6) continue;
-    const x = 20 + col * 40;
-    for (const row of [0, 1]) {
-      const fill = (col + row) % 2 === 0 ? "#e6d2a6" : "#9b3129";
-      const [base, tip] = row === 0 ? [152, 288] : [148, 12];
-      parts.push(`<path d="M${x + 2},${base} L${x + 38},${base} L${x + 20},${tip} Z" fill="${fill}"/>`);
+    const middle = (col - 6) * 4;
+    for (const side of [1, -1]) {
+      const light = (col + (side > 0 ? 0 : 1)) % 2 === 0;
+      const at = `M${x(middle - 1.8)},${z(side * 20)} L${x(middle + 1.8)},${z(side * 20)} L${x(middle)},${z(side * 2.5)} Z`;
+      parts.push(`<path d="${at}" fill="${light ? "#d9bf92" : "#8c3b34"}" stroke="${light ? "#a98d5e" : "#5f2420"}" stroke-width="4" stroke-linejoin="round"/>`);
     }
   }
-  parts.push(`<rect x="260" y="0" width="40" height="300" fill="${WOOD}"/>`);
-  parts.push(`<rect x="262" y="10" width="36" height="280" fill="none" stroke="#2e1d10" stroke-width="1.5"/>`);
-  parts.push(`<rect x="19" y="9" width="522" height="282" fill="none" stroke="#2e1d10" stroke-width="2"/>`);
-  return svg(560, 300, parts.join("\n"));
+  // Stitching round each leaf, just inside its walls.
+  for (const [left, right] of [[-25.75, -2.25], [2.25, 25.75]] as const) {
+    parts.push(
+      `<rect x="${x(left)}" y="${z(-20.25)}" width="${x(right) - x(left)}" height="${z(20.25) - z(-20.25)}" rx="12" ` +
+        `fill="none" stroke="#c9b88f" stroke-opacity=".55" stroke-width="3" stroke-dasharray="14 9"/>`,
+    );
+  }
+  parts.push(`<rect width="${w}" height="${d}" filter="url(#hide)"/>`);
+  return svg(w, d, parts.join("\n"));
 }
+
+/** The top of the bar, 3.7 by 41.6 cm: the two leaves' edges, meeting in the middle. */
+export function backgammonBar(): string {
+  const [w, d] = [148, 1664];
+  return svg(
+    w,
+    d,
+    `<filter id="wood" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">\n` +
+      `<feTurbulence type="fractalNoise" baseFrequency=".12 .006" numOctaves="3" seed="4"/>\n` +
+      `<feColorMatrix values="0 0 0 0 .12  0 0 0 0 .06  0 0 0 0 .02  1.3 0 0 0 -.42"/>\n` +
+      `</filter>\n` +
+      `<rect width="${w}" height="${d}" fill="#6b4328"/>\n` +
+      `<rect width="${w}" height="${d}" filter="url(#wood)"/>\n` +
+      `<rect x="${w / 2 - 2}" width="4" height="${d}" fill="#21130a"/>`,
+  );
+}
+
+/** The top of the doubling cube, showing `n`. */
+export function doublingCube(n: number): string {
+  const size = n < 10 ? 150 : 124;
+  return svg(
+    200,
+    200,
+    `<rect width="200" height="200" fill="#efe6d2"/>\n` +
+      `<rect x="14" y="14" width="172" height="172" rx="26" fill="none" stroke="#8c3b34" stroke-width="7"/>\n` +
+      `<text x="100" y="${100 + size * 0.34}" font-size="${size}" text-anchor="middle" ${SERIF} font-weight="bold" fill="#2a2320">${n}</text>`,
+  );
+}
+
+const CUBE = [2, 4, 8, 16, 32, 64] as const;
 
 // ---------------------------------------------------------------- hexbugs
 
@@ -288,6 +344,87 @@ export const hexbugsArt = (): Record<string, string> => {
   const out: Record<string, string> = {};
   for (const color of ["white", "black"] as const) {
     for (const kind of Object.keys(BUG_COLOR) as BugKind[]) out[`${color}-${kind}.svg`] = bugTile(kind, color);
+  }
+  return out;
+};
+
+// ---------------------------------------------------------------- hex
+
+const HEX_STONE: Record<"red" | "blue", [face: string, edge: string]> = {
+  red: ["#d23a32", "#96241e"],
+  blue: ["#2f6fd0", "#1c4a92"],
+};
+type HexColour = keyof typeof HEX_STONE;
+
+/**
+ * The board, 56 × 36 cm: a rhombus of 11 by 11 hexagons, 3 cm from centre to
+ * centre, each line half a cell further right than the one above it. Its edges are
+ * in the colour of whoever joins them, and its columns and lines named round it.
+ */
+export function hexBoard(): string {
+  const N = 11;
+  const CELL = 30;
+  const R = CELL / Math.sqrt(3);
+  const LINE = (CELL * Math.sqrt(3)) / 2;
+  const centre = (x: number, y: number) => [280 + (x + y / 2 - 7.5) * CELL, 180 + (y - 5) * LINE] as const;
+  /** A cell's corner, from the top one round clockwise. */
+  const corner = (x: number, y: number, k: number) => {
+    const [cx, cy] = centre(x, y);
+    const a = (k * Math.PI) / 3;
+    return `${(cx + R * Math.sin(a)).toFixed(1)},${(cy - R * Math.cos(a)).toFixed(1)}`;
+  };
+  const all = Array.from({ length: N }, (_, i) => i);
+  // Round the outside clockwise: the upper left corner of a1 to the upper right of k1, and so on.
+  const edges: [HexColour, string[]][] = [
+    ["red", all.flatMap((x) => [corner(x, 0, 5), corner(x, 0, 0), corner(x, 0, 1)])],
+    ["blue", all.flatMap((y) => [corner(N - 1, y, 1), corner(N - 1, y, 2)])],
+    ["red", all.map((x) => N - 1 - x).flatMap((x) => [corner(x, N - 1, 2), corner(x, N - 1, 3), corner(x, N - 1, 4)])],
+    ["blue", all.map((y) => N - 1 - y).flatMap((y) => [corner(0, y, 4), corner(0, y, 5)])],
+  ];
+  const parts = [
+    `<rect width="560" height="360" fill="${WOOD}"/>`,
+    `<rect x="7" y="7" width="546" height="346" rx="5" fill="none" stroke="#c89b3c" stroke-width="1.5"/>`,
+    ...edges.map(([colour, points]) => `<polyline points="${points.join(" ")}" fill="none" stroke="${HEX_STONE[colour][0]}" stroke-width="17" stroke-linejoin="round"/>`),
+  ];
+  for (const y of all) {
+    for (const x of all) {
+      const [cx, cy] = centre(x, y);
+      parts.push(`<polygon points="${hexPoints(cx, cy, R)}" fill="#ecdcb8" stroke="#8a6b47" stroke-width="1.4"/>`);
+    }
+  }
+  const name = (x: number, y: number, s: string) => {
+    const [cx, cy] = centre(x, y);
+    return `<text x="${cx.toFixed(1)}" y="${(cy + 4).toFixed(1)}" font-size="12" font-weight="bold" fill="#e8d3ad" text-anchor="middle" ${SERIF}>${s}</text>`;
+  };
+  for (const i of all) {
+    const letter = "abcdefghijk"[i]!;
+    parts.push(name(i + 0.55, -1.1, letter), name(i - 0.55, N + 0.1, letter), name(-1.05, i, `${i + 1}`), name(N + 0.05, i, `${i + 1}`));
+  }
+  return svg(560, 360, parts.join("\n"));
+}
+
+/** A stone's top: a bevel, and a dot if it's the last one put down; one in the winning chain has a white ring. */
+function hexStone(colour: HexColour, mark: "" | "last" | "won"): string {
+  const [face, edge] = HEX_STONE[colour];
+  const ring = (r: number, stroke: string, opacity: number, width: number) =>
+    `<polygon points="${hexPoints(100, 100, r)}" fill="none" stroke="${stroke}" stroke-opacity="${opacity}" stroke-width="${width}"/>`;
+  return svg(
+    200,
+    200,
+    `<rect width="200" height="200" fill="${face}"/>` +
+      ring(94, edge, 0.9, 9) +
+      ring(82, "#fff", 0.28, 5) +
+      (mark === "last" ? `<circle cx="100" cy="100" r="17" fill="#fff" fill-opacity="0.9"/>` : "") +
+      (mark === "won" ? ring(56, "#fff", 1, 15) : ""),
+  );
+}
+
+export const hexArt = (): Record<string, string> => {
+  const out: Record<string, string> = { "board.svg": hexBoard() };
+  for (const colour of Object.keys(HEX_STONE) as HexColour[]) {
+    out[`${colour}.svg`] = hexStone(colour, "");
+    out[`${colour}-last.svg`] = hexStone(colour, "last");
+    out[`${colour}-won.svg`] = hexStone(colour, "won");
   }
   return out;
 };
@@ -458,6 +595,48 @@ export function dominoBack(): string {
 export const dominoesArt = (): Record<string, string> => ({
   "tiles.svg": dominoSheet(),
   "back.svg": dominoBack(),
+});
+
+// ---------------------------------------------------------------- loose letters
+
+/** The letters, seven to a row, and each tile's side. */
+const LETTER_TILE = 200;
+
+function letterFace(letter: string): string {
+  const s = LETTER_TILE;
+  return (
+    `<rect width="${s}" height="${s}" fill="#d8c398"/>` +
+    `<rect x="5" y="5" width="${s - 10}" height="${s - 10}" rx="26" fill="#f6ecd3"/>` +
+    `<path d="M22 ${s - 12}H${s - 31}A19 19 0 0 0 ${s - 12} ${s - 31}V22" fill="none" stroke="#cdb581" stroke-width="7" stroke-linecap="round" opacity="0.7"/>` +
+    `<text x="${s / 2}" y="${s / 2 + 52}" font-size="150" font-weight="bold" fill="#24323f" text-anchor="middle" ${SERIF}>${letter}</text>`
+  );
+}
+
+export function letterSheet(): string {
+  const s = LETTER_TILE;
+  const tiles = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].map(
+    (letter, i) => `<g transform="translate(${(i % 7) * s} ${Math.floor(i / 7) * s})">${letterFace(letter)}</g>`,
+  );
+  return svg(s * 7, s * 4, tiles.join("\n"));
+}
+
+/** A tile's underside: a little flourish, the same whichever way it's turned. */
+export function letterBack(): string {
+  const s = LETTER_TILE;
+  const petal = (turn: number) => `<ellipse cx="100" cy="72" rx="11" ry="24" transform="rotate(${turn} 100 100)" fill="#e6b85c"/>`;
+  return svg(
+    s,
+    s,
+    `<rect width="${s}" height="${s}" fill="#1d4a52"/>` +
+      `<rect x="14" y="14" width="${s - 28}" height="${s - 28}" rx="20" fill="#2a6a72" stroke="#e6b85c" stroke-opacity="0.75" stroke-width="5"/>` +
+      [0, 90, 180, 270].map(petal).join("") +
+      `<circle cx="100" cy="100" r="10" fill="#f6ecd3"/>`,
+  );
+}
+
+export const looseLettersArt = (): Record<string, string> => ({
+  "letters.svg": letterSheet(),
+  "back.svg": letterBack(),
 });
 
 // ---------------------------------------------------------------- fireworks
@@ -777,6 +956,92 @@ export function ludoBoard(): string {
 
 export const ludoArt = (): Record<string, string> => ({ "board.svg": ludoBoard() });
 
+// ---------------------------------------------------------------- Five Dice
+
+/**
+ * The felt that dice are thrown on, 19.4 by 17.4 cm: burgundy wool, its fibres
+ * drawn as noise. Its frame (games/five-dice/art/tray.py) covers its edges.
+ */
+export function diceFelt(): string {
+  const [w, d] = [1940, 1740];
+  return svg(
+    w,
+    d,
+    `<filter id="wool" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">\n` +
+      `<feTurbulence type="fractalNoise" baseFrequency=".22 .3" numOctaves="4" seed="5"/>\n` +
+      `<feColorMatrix values="0 0 0 0 .07  0 0 0 0 .01  0 0 0 0 .02  1.1 0 0 0 -.38"/>\n` +
+      `</filter>\n` +
+      `<radialGradient id="worn" cx=".5" cy=".6" r=".7"><stop offset="0" stop-color="#96303a"/><stop offset="1" stop-color="#74202b"/></radialGradient>\n` +
+      `<rect width="${w}" height="${d}" fill="url(#worn)"/>\n` +
+      `<rect width="${w}" height="${d}" filter="url(#wool)"/>`,
+  );
+}
+
+// ---------------------------------------------------------------- Double Meaning
+
+/** Each kind of word's colour, and one a little darker or lighter to draw on it with. */
+const WHOSE = {
+  red: ["#c23b32", "#e0726a"],
+  blue: ["#2c62b8", "#6f9be0"],
+  plain: ["#d6c7a4", "#b7a57d"],
+  black: ["#1b1a1e", "#5d5a66"],
+} as const;
+
+/** A sign for each kind, half as far across as it says, for those who don't tell the colours apart. */
+const signOf = (kind: keyof typeof WHOSE, x: number, y: number, r: number, color: string): string => {
+  switch (kind) {
+    case "red":
+      return `<path d="M${x},${y - r} L${x + r},${y} L${x},${y + r} L${x - r},${y} Z" fill="${color}"/>`;
+    case "blue":
+      return `<circle cx="${x}" cy="${y}" r="${+(r * 0.84).toFixed(1)}" fill="${color}"/>`;
+    case "plain":
+      return `<path d="M${x - r * 0.8},${y} h${r * 1.6}" stroke="${color}" stroke-width="${r * 0.45}" stroke-linecap="round"/>`;
+    case "black": {
+      const d = +(r * 0.72).toFixed(1);
+      return `<path d="M${x - d},${y - d} L${x + d},${y + d} M${x + d},${y - d} L${x - d},${y + d}" stroke="${color}" stroke-width="${r * 0.5}" stroke-linecap="round"/>`;
+    }
+  }
+};
+
+/**
+ * Double Meaning's words, 7.3 by 5 cm at 100 to the centimetre, without the word:
+ * one nobody has guessed yet, one of each kind, and those left over at the end. And
+ * the key's tiles under them, 7.8 cm square, of which only what's above and below the
+ * word shows.
+ */
+function doubleMeaningArt(): Record<string, string> {
+  const [w, h] = [730, 500];
+  const PAPER = "#f6f0e1";
+  const card = (fill: string, line: string, inside = "") =>
+    `<rect width="${w}" height="${h}" rx="10" fill="${fill}"/>` +
+    `<rect x="24" y="24" width="${w - 48}" height="${h - 48}" rx="18" fill="none" stroke="${line}" stroke-width="5"/>` +
+    inside;
+  const signs = (kind: keyof typeof WHOSE, color: string) => signOf(kind, w / 2, 92, 34, color) + signOf(kind, w / 2, h - 92, 34, color);
+  const known = (kind: keyof typeof WHOSE) => card(WHOSE[kind][0], WHOSE[kind][1], signs(kind, WHOSE[kind][1]));
+  const left = (kind: keyof typeof WHOSE) =>
+    card(PAPER, WHOSE[kind][0], `<rect x="24" y="24" width="${w - 48}" height="${h - 48}" rx="18" fill="none" stroke="${WHOSE[kind][0]}" stroke-width="22"/>` + signs(kind, WHOSE[kind][0]));
+  const faces = [card(PAPER, "#cfc3a6"), known("red"), known("blue"), known("plain"), known("black"), left("red"), left("blue"), left("black")];
+  const at = (x: number, y: number, body: string) => `<g transform="translate(${x} ${y})">${body}</g>`;
+
+  const side = 780;
+  const tile = (fill: string, line: string, inside = "") =>
+    `<rect width="${side}" height="${side}" rx="50" fill="${fill}"/>` +
+    `<rect x="16" y="16" width="${side - 32}" height="${side - 32}" rx="36" fill="none" stroke="${line}" stroke-width="6"/>` +
+    inside;
+  const kinds = ["red", "blue", "plain", "black"] as const;
+  const key = kinds.map((kind) => {
+    const [fill, line] = WHOSE[kind];
+    const row = (y: number) => [0.2, 0.5, 0.8].map((part) => signOf(kind, side * part, y, 30, line)).join("");
+    return tile(fill, line, row(76) + row(side - 76));
+  });
+  return {
+    "words.svg": svg(w * 4, h * 2, faces.map((face, i) => at((i % 4) * w, Math.floor(i / 4) * h, face)).join("\n")),
+    "word-back.svg": svg(w, h, card("#e6dcc4", "#cfc3a6")),
+    "key.svg": svg(side * 4, side, key.map((face, i) => at(i * side, 0, face)).join("\n")),
+    "key-back.svg": svg(side, side, tile("#4d3828", "#6d523c")),
+  };
+}
+
 function svg(width: number, height: number, body: string): string {
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">\n` +
@@ -795,12 +1060,20 @@ export function art(): Record<string, Record<string, string>> {
     "crazy-eights": cards,
     chess: { "board.svg": chessBoard() },
     checkers: { "board.svg": checkersBoard() },
-    backgammon: { "board.svg": backgammonBoard() },
+    backgammon: {
+      "board.svg": backgammonBoard(),
+      "bar.svg": backgammonBar(),
+      ...Object.fromEntries(CUBE.map((n) => [`cube-${n}.svg`, doublingCube(n)])),
+    },
+    hex: hexArt(),
     hexbugs: hexbugsArt(),
     "four-in-a-row": fourInARowArt(),
     "four-walls": fourWallsArt(),
     dominoes: dominoesArt(),
+    "double-meaning": doubleMeaningArt(),
+    "loose-letters": looseLettersArt(),
     fireworks: fireworksArt(),
     ludo: ludoArt(),
+    "five-dice": { "felt.svg": diceFelt() },
   };
 }

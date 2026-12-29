@@ -3,7 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { button, defineGame, defineManifest, type Json, type ObjectId } from "../src/index.ts";
+import { button, defineGame, defineManifest, field, type Json, type ObjectId } from "../src/index.ts";
 import { EngineError, STREAM, harness, seededRandom } from "./harness.ts";
 
 const manifest = defineManifest({
@@ -85,6 +85,7 @@ const game = defineGame(manifest, {
       ctx.log(`timer ${intent.timer} at ${ctx.now}`);
       return;
     }
+    if (intent.kind === "write") return ctx.log([`${intent.field}: ${intent.text}`, intent.choice].filter(Boolean).join(" "));
     if (intent.kind === "button") {
       if (intent.button === "arm") ctx.timer("t", 1000);
       if (intent.button === "disarm") ctx.timer("t", null);
@@ -124,7 +125,13 @@ const game = defineGame(manifest, {
 
   ui(seat) {
     if (seat !== "a") return [];
-    return [{ id: "p", place: "bottom", body: [button("arm", "Arm"), button("disarm", "Disarm"), button("secret", "Secret"), button("off", "Off", { disabled: true })] }];
+    const buttons = [button("arm", "Arm"), button("disarm", "Disarm"), button("secret", "Secret"), button("off", "Off", { disabled: true })];
+    const fields = [
+      field("name", "Name", { max: 8, send: "Save" }),
+      field("shut", "Name", { max: 8, send: "Save", disabled: true }),
+      field("bid", "Bid", { max: 8, send: "Bid", choice: { label: "How many", from: ["1", "2"] } }),
+    ];
+    return [{ id: "p", place: "bottom", body: [...buttons, ...fields] }];
   },
 
   status(seat, { table }) {
@@ -302,6 +309,17 @@ test("dice in the air are locked until they settle, in a transaction of their ow
   assert.deepEqual(h.state.seen, ["roll:a", "roll:b", "settled:a", "settled:b"], "each throw settles for whoever threw it");
   assert.deepEqual(h.log, ["rolled 5", "rolled 2"]);
   assert.ok(h.move("a", d1!, { zone: "grid", cell: { col: 1, row: 0 } }).ok);
+});
+
+test("a die can be turned to a face it has, unless it's in the air", () => {
+  const h = harness(game, { dice: "manual" });
+  const [d1, d2] = dice(h);
+  assert.equal(h.table.setValue(d1!, 4).value, 4);
+  assert.equal(h.table.object(d1!)!.value, 4);
+  for (const value of [0, 7, 1.5]) assert.throws(() => h.table.setValue(d1!, value), /no face/);
+  assert.throws(() => h.table.setValue(token(h), 1), /not a die/);
+  assert.ok(h.act({ kind: "roll", seat: "a", dice: [d2!] }).ok);
+  assert.throws(() => h.table.setValue(d2!, 4), /still rolling/);
 });
 
 // ---------------------------------------------------------------- take-backs
@@ -531,6 +549,52 @@ test("a saved position gives the same random numbers again", () => {
   assert.deepEqual(forty(), first);
 });
 
+test("what's written is checked, and comes as one line", () => {
+  const h = harness(game);
+  assert.ok(h.write("a", "name", "\uFEFF  Mr\t\n X\u0000 ").ok);
+  assert.deepEqual(h.logFor("b"), ["name: Mr X"]);
+  assert.match(reason(h.write("a", "name", "Mr Xavier")), /8 characters at most/);
+  assert.ok(h.write("a", "name", "ééé éééé").ok);
+  assert.match(reason(h.write("a", "name", " \n ")), /Write something/);
+  assert.match(reason(h.write("a", "shut", "X")), /no "shut" field/);
+  assert.match(reason(h.write("a", "arm", "X")), /no "arm" field/);
+  assert.match(reason(h.write("b", "name", "X")), /no "name" field/);
+  assert.match(reason(h.press("a", "name")), /no "name" button/);
+});
+
+test("a field's choice is one of its own, and has to be made", () => {
+  const h = harness(game);
+  assert.ok(h.write("a", "bid", "pears", "2").ok);
+  assert.deepEqual(h.logFor("b"), ["bid: pears 2"]);
+  assert.match(reason(h.write("a", "bid", "pears")), /first: How many/);
+  assert.match(reason(h.write("a", "bid", "pears", "3")), /first: How many/);
+  assert.match(reason(h.write("a", "name", "X", "1")), /nothing to choose in "name"/);
+});
+
+test("a zone can show its faces to some seats only", () => {
+  const { x } = manifest.prototypes;
+  const key = defineManifest({
+    ...manifest,
+    prototypes: { x },
+    zones: {
+      key: { kind: "grid", at: [0, 0], cols: 2, rows: 1, cell: 9, visibility: ["a"] },
+      open: { kind: "grid", at: [0, 20], cols: 2, rows: 1, cell: 9 },
+    },
+    objects: [
+      { proto: "x", at: { zone: "key", cell: { col: 0, row: 0 } }, text: "ox" },
+      { proto: "x", at: { zone: "open", cell: { col: 0, row: 0 } }, text: "elk" },
+    ],
+  });
+  const h = harness(defineGame(key));
+  const seen = (viewer: "a" | "b" | null) =>
+    h
+      .view(viewer)
+      .map((o) => [(o.location as { zone: string }).zone, o.proto, o.text])
+      .sort();
+  assert.deepEqual(seen("a"), [["key", "x", "ox"], ["open", "x", "elk"]]);
+  for (const viewer of ["b", null] as const) assert.deepEqual(seen(viewer), [["key", null, undefined], ["open", "x", "elk"]]);
+});
+
 test("an outward hand hides faces from its owner and shows faces and order to everyone else", () => {
   const outwardManifest = defineManifest({
     ...manifest,
@@ -585,4 +649,49 @@ test("an outward hand hides faces from its owner and shows faces and order to ev
   assert.ok(h.move("a", h.table.pile("deck").top()!.id, { zone: "hand-a" }).ok);
   assert.equal(h.canUndo("a"), false, "drawing into an outward hand reveals");
   assert.deepEqual([h.aliasOf("b", one!), h.aliasOf("b", two!)], before, "existing aliases stay stable");
+});
+
+// ---------------------------------------------------------------- a grid to arrange
+
+test("things on a grid of one's own move together or not at all", () => {
+  const mat = <const S extends string>(seat: S, z: number) =>
+    ({ kind: "grid", at: [0, z], cols: 4, rows: 3, cell: 2, arrangedBy: seat, mask: ["xxxx", "xxxx", "xxx."] }) as const;
+  const at = (zone: string, col: number) => ({ proto: "tile", at: { zone, cell: { col, row: 0 } } });
+  const mats = defineManifest({
+    id: "org.tabletop.mats",
+    name: "Mats",
+    version: "0.0.0",
+    sdk: 0,
+    seats: [
+      { id: "a", name: "A", color: "#f00", side: 0 },
+      { id: "b", name: "B", color: "#00f", side: 180 },
+    ],
+    assets: {},
+    prototypes: { tile: { appearance: { shape: "token", diameter: 2, height: 0.5 } } },
+    zones: { "mat-a": mat("a", 10), "mat-b": mat("b", -10), bag: { kind: "area", at: [0, 0], size: [5, 5] } },
+    objects: [at("mat-a", 0), at("mat-a", 1), at("mat-a", 3), at("mat-b", 0), { proto: "tile", at: { zone: "bag" } }],
+  });
+  const h = harness(defineGame(mats));
+  const [left, right, apart, theirs, bagged] = h.table.objects().map((o) => o.id) as [ObjectId, ObjectId, ObjectId, ObjectId, ObjectId];
+  const shift = (seat: "a" | "b", objects: ObjectId[], col: number, row: number) => reason(h.act({ kind: "shift", seat, objects, by: { col, row } }));
+  const cells = () =>
+    [left, right, apart].map((id) => {
+      const { location } = h.table.object(id)!;
+      return "cell" in location ? `${location.cell.col},${location.cell.row}` : "off";
+    });
+
+  assert.equal(shift("a", [left, right], 1, 0), "", "each may take the place another of them leaves");
+  assert.deepEqual(cells(), ["1,0", "2,0", "3,0"]);
+  assert.match(shift("a", [left, right], 1, 0), /square is full/, "not onto one that stays");
+  assert.deepEqual(cells(), ["1,0", "2,0", "3,0"]);
+  assert.equal(shift("a", [left, right], -1, 0), "");
+
+  assert.match(shift("a", [left, right], -1, 0), /no room for them/);
+  assert.match(shift("a", [apart], 0, 2), /no room for them/, "a masked cell");
+  assert.match(shift("b", [left], 0, 1), /aren't yours/);
+  assert.match(shift("a", [left, theirs], 0, 1), /one grid/);
+  assert.match(shift("a", [left, left], 0, 1), /one grid/);
+  assert.match(shift("a", [left, bagged], 0, 1), /on a grid/);
+  assert.match(shift("a", [], 0, 1), /on a grid/);
+  assert.deepEqual(cells(), ["0,0", "1,0", "3,0"]);
 });

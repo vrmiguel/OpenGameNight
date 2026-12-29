@@ -29,12 +29,13 @@
 // A turn, both parts of it, has 90 seconds. When they run out, what's left of it is
 // done at random. The rules can't set a timer while they lay out the table, so the
 // first piece of all is placed without one.
+//
+// The computer can play any seat, at three levels: see think.ts.
 
 import {
   button,
   defineGame,
   defineManifest,
-  row,
   sameCell,
   text,
   type AreaZone,
@@ -48,11 +49,11 @@ import {
   type SeenTable,
   type UiNode,
 } from "../../sdk/src/index.ts";
+import { SIZE, WIDE, choose, place, type Position as Seen } from "./think.ts";
 
 const SEATS = ["red", "blue", "yellow"] as const;
 type Seat = (typeof SEATS)[number];
 
-const SIZE = 7;
 /** Between the centres of neighbouring squares, in cm. */
 const CELL = 6;
 
@@ -129,6 +130,7 @@ const manifest = defineManifest({
   objects: [{ proto: "board", at: { free: [0, 0, 0] } }],
   options: {
     turnTime: { label: "Seconds a turn", choices: [60, 90, 120, "none"], default: 90 },
+    level: { label: "How well the computer plays", choices: ["easy", "medium", "hard"], default: "medium" },
   },
 });
 
@@ -144,8 +146,6 @@ export type State = {
   order: Seat[];
   /** Those who have resigned. */
   resigned: Seat[];
-  /** Those who have pressed "Resign", and are asked whether they mean it. */
-  resigning: Seat[];
   turn: Seat;
   /**
    * What `turn` is to do. "choose": a ○ moved to where either of two walls could
@@ -480,6 +480,36 @@ function playForThem(ctx: Ctx) {
   built(ctx);
 }
 
+// ---------------------------------------------------------------- the computer
+
+// As think.ts numbers them.
+const squareOf = (c: Cell) => c.col + c.row * WIDE;
+const cellOf = (square: number): Cell => ({ col: square % WIDE, row: Math.floor(square / WIDE) });
+const wallNumber = (w: DeepReadonly<Wall>) => {
+  const [a, b] = sidesOf(w);
+  return 2 * squareOf(a) + (a.row === b.row ? 0 : 1);
+};
+const wallOf = (n: number): Wall => {
+  const a = cellOf(n >> 1);
+  return wallBetween(a, step(a, n & 1 ? [0, 1] : [1, 0]));
+};
+
+/** The board as the computer sees it: a player is their place in `order`. */
+function seenBy(table: Table, state: DeepReadonly<State>): Seen {
+  const board = table.grid("board");
+  return {
+    pieces: table.objects({ zone: "board" }).map((o) => ({
+      owner: state.order.indexOf(o.owner!),
+      round: kindOf(o.proto!) === "round",
+      at: squareOf(board.cellOf(o.location)!),
+    })),
+    walls: (["walls-across", "walls-along"] as const).flatMap((zone) =>
+      table.objects({ zone }).map((o) => wallNumber({ zone, cell: table.grid(zone).cellOf(o.location)! })),
+    ),
+    breaks: state.order.map((s) => state.breaks[s]!),
+  };
+}
+
 // ---------------------------------------------------------------- the game
 
 export default defineGame(manifest, {
@@ -502,7 +532,6 @@ export default defineGame(manifest, {
     return {
       order,
       resigned: [],
-      resigning: [],
       turn: order[0]!,
       phase: "place",
       toPlace: [...order.slice(1), ...order.toReversed()],
@@ -523,12 +552,7 @@ export default defineGame(manifest, {
       return;
     }
     // At any time, in anyone's turn.
-    if (intent.kind === "button" && intent.button.startsWith("resign")) {
-      state.resigning = state.resigning.filter((s) => s !== intent.seat);
-      if (intent.button === "resign") state.resigning.push(intent.seat);
-      else if (intent.button === "resign:yes") resign(ctx, intent.seat);
-      return;
-    }
+    if (intent.kind === "button" && intent.button === "resign") return resign(ctx, intent.seat);
     const seat = state.turn;
     if (intent.seat !== seat) return ctx.reject("It isn't your turn.");
 
@@ -610,6 +634,22 @@ export default defineGame(manifest, {
     }
   },
 
+  bot(seat, { table, state, options, random }) {
+    const seen = seenBy(table, state);
+    const me = state.order.indexOf(seat);
+    if (state.phase === "place") {
+      const cell = cellOf(place(seen, me, options.level, random));
+      return { kind: "move", object: table.pile(trayOf(seat)).objects[0]!.id, to: { zone: "board", cell } };
+    }
+    const done = { moved: state.moved && squareOf(state.moved), breaking: state.breaking, choices: state.choices.map(wallNumber) };
+    const turn = choose(seen, me, done, options.level, random);
+    if (state.phase === "build") return { kind: "move", object: table.pile(trayOf(seat)).objects[0]!.id, to: wallOf(turn!.wall) };
+    if (state.phase === "choose") return { kind: "button", button: `break:${wallKey(wallOf(turn!.breaks!))}` };
+    // Through a wall or not: the button says which, before the move.
+    if (!turn || (turn.breaks !== null) !== state.breaking) return { kind: "button", button: "break" };
+    return { kind: "move", object: table.grid("board").top(cellOf(turn.from))!.id, to: { zone: "board", cell: cellOf(turn.to) } };
+  },
+
   status(seat, { state, result, now }) {
     if (result) return result.winners.length ? `${result.winners.map((s) => NAME[s]).join(" and ")} ${result.winners.length > 1 ? "win" : "wins"}` : "Draw";
     const left = state.deadline === null ? "" : ` · ${Math.max(0, Math.ceil((state.deadline - now) / 1000))} s`;
@@ -631,10 +671,8 @@ export default defineGame(manifest, {
     const three = state.order.length + state.resigned.length > 2;
     const position = positionOf(table);
     const areas = areasOf(position);
-    const giveUp: UiNode[] = [];
     if (!result && seat !== null && state.order.includes(seat)) {
-      if (state.resigning.includes(seat)) giveUp.push(text("Resign the game?", "strong"), row(button("resign:yes", "Yes, resign"), button("resign:no", "Play on")));
-      else giveUp.push(button("resign", "Resign"));
+      panels.push({ id: "resign", place: "top", body: [button("resign", "Resign", { confirm: "Yes, resign", icon: "flag" })] });
     }
     panels.push({
       id: "land",
@@ -648,7 +686,6 @@ export default defineGame(manifest, {
           rows: state.order.map((s) => [NAME[s], state.phase === "place" ? 0 : landOf(areas, s).total, ...(three ? [state.breaks[s] ? "ready" : "used"] : [])]),
         },
         ...state.resigned.map((s) => text(`${NAME[s]} resigned.`, "muted")),
-        ...giveUp,
       ],
     });
 

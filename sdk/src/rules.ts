@@ -24,7 +24,7 @@
 // Hooks must be deterministic: no Math.random (use ctx.random), no Date (use
 // ctx.now), no timers (use ctx.timer), no I/O, no console (use ctx.debug).
 
-import type { Location, Names } from "./manifest.ts";
+import type { Cell, Location, Names } from "./manifest.ts";
 import type { ObjectId, SeenTable, Table } from "./table.ts";
 import type { Panel } from "./ui.ts";
 
@@ -53,6 +53,18 @@ export interface MoveIntent<N extends Names = Names> {
   /** Where the object was. Filled in by the engine, never taken from the client. */
   readonly from: Location<N["zone"]>;
   readonly to: Location<N["zone"]>;
+}
+
+/**
+ * Several things on one grid were moved together, each by as many columns and
+ * rows. Only sent for a grid that's the player's to arrange (`arrangedBy`), and
+ * only if they all stay on it. Whether their cells are free is checked after the hook.
+ */
+export interface ShiftIntent<N extends Names = Names> {
+  readonly kind: "shift";
+  readonly seat: N["seat"];
+  readonly objects: readonly ObjectId[];
+  readonly by: Cell;
 }
 
 export interface FlipIntent<N extends Names = Names> {
@@ -86,6 +98,20 @@ export interface ButtonIntent<N extends Names = Names> {
   readonly button: string;
 }
 
+/**
+ * A player wrote something in a field from one of the `ui` hook's panels. The engine
+ * has seen to it that `text` is one line, no longer than the field takes, with no
+ * space at its ends and never empty.
+ */
+export interface WriteIntent<N extends Names = Names> {
+  readonly kind: "write";
+  readonly seat: N["seat"];
+  readonly field: string;
+  readonly text: string;
+  /** One of the field's choices; there always is one if it has them, and never if it hasn't. */
+  readonly choice?: string;
+}
+
 /** A timer set with `ctx.timer` ran out. Sent by the engine; it can't be rejected. */
 export interface TimeoutIntent {
   readonly kind: "timeout";
@@ -94,10 +120,12 @@ export interface TimeoutIntent {
 
 export type Intent<N extends Names = Names> =
   | MoveIntent<N>
+  | ShiftIntent<N>
   | FlipIntent<N>
   | RollIntent<N>
   | SettledIntent<N>
   | ButtonIntent<N>
+  | WriteIntent<N>
   | TimeoutIntent;
 
 /** The intents players send (the engine sends `settled` and `timeout`). */
@@ -242,7 +270,8 @@ export type BotMove<N extends Names = Names> =
   | { readonly kind: "move"; readonly object: ObjectId; readonly to: Location<N["zone"]> }
   | { readonly kind: "flip"; readonly object: ObjectId }
   | { readonly kind: "roll"; readonly dice: readonly ObjectId[] }
-  | { readonly kind: "button"; readonly button: string };
+  | { readonly kind: "button"; readonly button: string }
+  | { readonly kind: "write"; readonly field: string; readonly text: string; readonly choice?: string };
 
 /** Places worth highlighting while a player holds an object. */
 export type Hint<N extends Names = Names> = Location<N["zone"]>;
@@ -267,7 +296,7 @@ export interface Rules<S extends JsonObject, N extends Names = Names> {
    * as it stays active; after null, once anything has changed. Never while dice are
    * in the air. Its move goes through `handle` like anyone's.
    *
-   * Be quick: other games wait while it thinks, and it's stopped after 150 ms. If
+   * Be quick: other games wait while it thinks, and it's stopped after 500 ms. If
    * it's stopped, throws or makes a move that's refused, a move picked at random
    * from `hints` is played instead, if there is one.
    */

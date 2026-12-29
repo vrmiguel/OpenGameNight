@@ -3,7 +3,7 @@
 
 use opentabletop_sdk::{
     Action, BotCtx, Filter, Game, HandleCtx, Intent, Location, Panel, PanelPlace, Rejection,
-    SetupCtx, UiNode, Value, ViewCtx, export_game, json,
+    SetupCtx, Value, ViewCtx, button, export_game, json,
 };
 use serde::{Deserialize, Serialize};
 use std::cell::Cell;
@@ -129,14 +129,8 @@ impl Game for Misbehaving {
             id: "buttons".into(),
             title: None,
             place: PanelPlace::Bottom,
-            body: BUTTONS
-                .map(|id| UiNode::Button {
-                    id: id.into(),
-                    label: id.into(),
-                    disabled: false,
-                    primary: false,
-                })
-                .into(),
+            pinned: false,
+            body: BUTTONS.map(|id| button(id, id)).into(),
         }]
     }
 

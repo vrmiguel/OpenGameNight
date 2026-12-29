@@ -38,7 +38,7 @@ import type {
   ViewCtx,
   Zone,
 } from "../src/index.ts";
-import { buttonsIn } from "../src/ui.ts";
+import { buttonsIn, fieldsIn } from "../src/ui.ts";
 
 // ---------------------------------------------------------------- randomness
 
@@ -134,6 +134,7 @@ interface Obj {
   state: string | null;
   faceUp: boolean;
   value: number | null;
+  text?: string;
   where: Where;
 }
 
@@ -201,17 +202,18 @@ class Store implements Table<Names> {
   }
 
   snapshot(o: Obj): TableObject {
-    return { id: o.id, proto: o.proto, owner: o.owner, state: o.state, faceUp: o.faceUp, value: o.value, location: this.location(o) };
+    return { id: o.id, proto: o.proto, owner: o.owner, state: o.state, faceUp: o.faceUp, value: o.value, ...(o.text === undefined ? {} : { text: o.text }), location: this.location(o) };
   }
 
   /** Whether `seat` (null: a spectator) can see `o`'s face. */
   visibleTo(o: Obj, seat: string | null): boolean {
     if (!o.faceUp) return false;
-    if (o.where.kind !== "list") return true;
+    if (o.where.kind === "free") return true;
     const z = this.zone(o.where.zone);
     if (z.kind === "hand") return (z.visibility ?? "owner") === "others" ? seat !== z.owner : seat === z.owner;
-    if (z.kind === "grid") return true;
-    return (z.visibility ?? "public") === "public" || (seat !== null && o.owner === seat);
+    const visibility = z.visibility ?? "public";
+    if (typeof visibility !== "string") return seat !== null && visibility.includes(seat);
+    return visibility === "public" || (seat !== null && o.owner === seat);
   }
 
   usable(id: string, c: Cell): boolean {
@@ -289,7 +291,9 @@ class Store implements Table<Names> {
         const z = this.zone(o.where.zone);
         if (z.kind === "hand" && (z.visibility ?? "owner") === "owner" && z.owner !== seat) s = { ...s, location: { zone: o.where.zone } };
       }
-      return hidden(o) ? { ...s, proto: null, state: null, value: null } : s;
+      if (!hidden(o)) return s;
+      const { text: _, ...shown } = s;
+      return { ...shown, proto: null, state: null, value: null };
     }, hidden);
   }
 
@@ -349,6 +353,7 @@ class Store implements Table<Names> {
       state: opts.state ?? (p.states ? Object.keys(p.states)[0]! : null),
       faceUp: opts.faceUp ?? true,
       value: null,
+      ...(opts.text === undefined ? {} : { text: opts.text }),
       where: { kind: "free", at: [0, 0, 0] },
     };
     this.objs.set(id, o);
@@ -378,6 +383,15 @@ class Store implements Table<Names> {
   setOwner(id: ObjectId, owner: string | null) {
     const o = this.get(id);
     o.owner = owner;
+    return this.snapshot(o);
+  }
+  setValue(id: ObjectId, value: number) {
+    if (!this.isDie(id)) throw new EngineError(`${id} is not a die`);
+    if (this.inFlight(id)) throw new EngineError(`${id} is still rolling`);
+    const o = this.get(id);
+    const { appearance } = this.manifest.prototypes[o.proto]!;
+    if (appearance.shape !== "die" || !Number.isInteger(value) || value < 1 || value > appearance.sides) throw new EngineError(`${id} has no face ${value}`);
+    o.value = value;
     return this.snapshot(o);
   }
   flip(id: ObjectId, faceUp?: boolean) {
@@ -656,6 +670,18 @@ export function harness<const M extends Manifest, S extends JsonObject>(game: Ga
       if (manifest.prototypes[o.proto]?.fixed) return "That can't be picked up.";
       if (store.inFlight(o.id)) return "Those dice are still rolling.";
     }
+    if (intent.kind === "shift") {
+      const spots = intent.objects.map((id) => store.objs.get(id)?.where);
+      if (!spots.length || spots.some((w) => w?.kind !== "cell")) return "Only things on a grid can be moved together.";
+      if (intent.objects.some((id) => manifest.prototypes[store.get(id).proto]?.fixed)) return "That can't be picked up.";
+      const cells = spots.flatMap((w) => (w?.kind === "cell" ? [w] : []));
+      const id = cells[0]!.zone;
+      if (cells.some((w) => w.zone !== id) || new Set(intent.objects).size !== intent.objects.length) return "Only things on one grid can be moved together.";
+      const z = store.zone(id);
+      if (z.kind !== "grid" || z.arrangedBy !== intent.seat) return "Those aren't yours to arrange.";
+      const { by } = intent;
+      if (!cells.every(({ cell }) => store.usable(id, { col: cell.col + by.col, row: cell.row + by.row }))) return "There's no room for them there.";
+    }
     if (intent.kind === "roll") {
       if (!intent.dice.length || !intent.dice.every((d) => store.objs.has(d) && store.isDie(d))) return "Only dice can be rolled.";
       if (intent.dice.some((d) => store.inFlight(d))) return "Those dice are still rolling.";
@@ -680,6 +706,15 @@ export function harness<const M extends Manifest, S extends JsonObject>(game: Ga
     if (intent.kind === "button") {
       const shown = buttonsIn(rules?.ui?.(intent.seat, viewCtx(intent.seat)) ?? []).find((b) => b.id === intent.button);
       if (!shown || shown.disabled) return `There is no "${intent.button}" button for you.`;
+    }
+    if (intent.kind === "write") {
+      const shown = fieldsIn(rules?.ui?.(intent.seat, viewCtx(intent.seat)) ?? []).find((f) => f.id === intent.field);
+      if (!shown || shown.disabled) return `There is no "${intent.field}" field for you.`;
+      if (!intent.text) return "Write something first.";
+      if ([...intent.text].length > shown.max) return `That's too long: ${shown.max} characters at most.`;
+      if (intent.choice === undefined ? shown.choice : !shown.choice?.from.includes(intent.choice)) {
+        return shown.choice ? `Choose one of these first: ${shown.choice.label}.` : `There's nothing to choose in "${intent.field}".`;
+      }
     }
     return null;
   }
@@ -811,6 +846,8 @@ export function harness<const M extends Manifest, S extends JsonObject>(game: Ga
   }
   /** Everything a player action goes through. */
   function act(intent: PlayerIntent<N>): Verdict {
+    // One line, with no space to spare.
+    if (intent.kind === "write") intent = { ...intent, text: intent.text.replace(/[\s\p{Cc}]+/gu, " ").trim() };
     const problem = engineCheck(intent);
     if (problem) return { ok: false, reason: problem };
     // Where the object really is; whatever the client said is ignored.
@@ -825,6 +862,12 @@ export function harness<const M extends Manifest, S extends JsonObject>(game: Ga
     const i = intent;
     const verdict = transaction(intent, () => {}, () => {
       if (i.kind === "move") store.move(i.object, i.to);
+      if (i.kind === "shift") {
+        for (const id of i.objects) {
+          const { where } = store.get(id);
+          if (where.kind === "cell") store.move(id, { zone: where.zone, cell: { col: where.cell.col + i.by.col, row: where.cell.row + i.by.row } });
+        }
+      }
       if (i.kind === "flip") store.flip(i.object);
       if (i.kind === "roll") store.roll(i.dice);
     });
@@ -911,6 +954,9 @@ export function harness<const M extends Manifest, S extends JsonObject>(game: Ga
     },
     press(seat: Seat, button: string) {
       return act({ kind: "button", seat, button });
+    },
+    write(seat: Seat, field: string, text: string, choice?: string) {
+      return act({ kind: "write", seat, field, text, ...(choice === undefined ? {} : { choice }) });
     },
     status(seat: Seat | null) {
       return rules?.status?.(seat, viewCtx(seat)) ?? "";

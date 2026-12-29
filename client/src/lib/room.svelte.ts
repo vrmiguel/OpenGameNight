@@ -1,6 +1,8 @@
 // Everything this page knows about its room. The server decides; this listens,
 // and sends requests.
 
+import { change } from "./change.ts";
+import type { Draft } from "./drafts";
 import type {
   ClientAction,
   ClientMessage,
@@ -19,11 +21,11 @@ import type {
   Stage,
   Update,
 } from "./protocol";
-import { CLOSE } from "./protocol";
+import { CLOSE, fieldsIn } from "./protocol";
 import { forgetSeat, keepSeat } from "./seats";
 
 /** An update with every part filled in from the ones before. */
-export type View = Omit<Update, "rolling" | "poses" | "objects" | "panels" | "log" | "players" | "history"> & {
+export type View = Omit<Update, "rolling" | "poses" | "objects" | "changed" | "panels" | "log" | "players" | "history"> & {
   rolling: Rolling[];
   poses: Record<string, Pose>;
   objects: ClientObject[];
@@ -96,6 +98,8 @@ export class Room {
   rules = $state(true);
   view = $state.raw<View | null>(null);
   log = $state.raw<string[]>([]);
+  /** What's half written in the game's fields: see drafts.ts. */
+  drafts = $state<Record<string, Draft>>({});
   /** A short message, e.g. why a move was refused. */
   notice = $state.raw<{ text: string; at: number } | null>(null);
 
@@ -111,6 +115,17 @@ export class Room {
 
   get me(): Member | undefined {
     return this.members.find((m) => m.id === this.you);
+  }
+
+  /** What the room is short of to start a game; `null` if nothing. */
+  get lacks(): string | null {
+    if (!this.manifest) return "Choose a game first.";
+    const players = this.members.filter((m) => m.seat);
+    const missing = (this.manifest.minPlayers ?? this.manifest.seats.length) - players.length;
+    if (missing > 0) return `Waiting for ${missing} more ${missing === 1 ? "player" : "players"}.`;
+    const empty = this.manifest.seats.find((s) => s.needed && !players.some((m) => m.seat === s.id));
+    if (empty) return `Someone has to play as ${empty.name}.`;
+    return players.some((m) => !m.computer) ? null : "At least one person has to play.";
   }
 
   get isHost(): boolean {
@@ -194,6 +209,7 @@ export class Room {
         this.host = message.host;
         this.members = message.members;
         this.stage = message.stage;
+        if (this.stage !== "playing") this.drafts = {};
         this.options = message.options;
         this.rules = message.rules;
         break;
@@ -214,13 +230,18 @@ export class Room {
 
   #update(update: Update) {
     const old = this.view;
-    const { rolling, poses, objects, panels, log, players, history, ...rest } = update;
+    const { rolling, poses, objects, changed, panels, log, players, history, ...rest } = update;
+    if (panels) {
+      // A field that's gone took what was written, even if the connection dropped before saying so.
+      const shown = fieldsIn(panels);
+      for (const id of Object.keys(this.drafts)) if (!shown.some((f) => f.id === id)) delete this.drafts[id];
+    }
     if (log) this.log = [...this.log.slice(0, log.keep), ...log.add];
     this.view = {
       ...rest,
       rolling: rolling ?? old?.rolling ?? [],
       poses: poses ?? old?.poses ?? {},
-      objects: objects ?? old?.objects ?? [],
+      objects: objects ?? (changed ? change(old?.objects ?? [], changed) : old?.objects) ?? [],
       panels: panels ?? old?.panels ?? [],
       players: players ?? old?.players ?? {},
       history: history ?? old?.history ?? [],

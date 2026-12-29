@@ -4,10 +4,11 @@
 
 use std::sync::Arc;
 
-use opentabletop_engine::ui::{PanelPlace, UiNode, button};
+use opentabletop_engine::ui::{FieldChoice, PanelPlace, UiNode, button};
 use opentabletop_engine::{
-    Action, Error, Filter, GameResult, HandleCtx, HookError, Intent, Location, Manifest, Next,
-    ObjectId, Panel, Room, RoomConfig, Rules, SetupCtx, SpawnOptions, Verdict, ViewCtx, Viewer,
+    Action, Cell, Error, Filter, GameResult, HandleCtx, HookError, Intent, Location, Manifest,
+    Next, ObjectId, Panel, Room, RoomConfig, Rules, SetupCtx, SpawnOptions, Verdict, ViewCtx,
+    Viewer,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -125,6 +126,16 @@ impl Rules for Probe {
                 let now = ctx.info.now;
                 ctx.log(format!("timer {timer} at {now}"))?;
             }
+            Intent::Write {
+                field,
+                text,
+                choice,
+                ..
+            } => {
+                let words = [Some(text), choice.as_ref()].into_iter().flatten();
+                let words: Vec<&str> = words.map(String::as_str).collect();
+                ctx.log(format!("{field}: {}", words.join(" ")))?;
+            }
             Intent::Button { seat, button } => match button.as_str() {
                 "arm" => ctx.timer("t", Some(1000))?,
                 "disarm" => ctx.timer("t", None)?,
@@ -194,22 +205,46 @@ impl Rules for Probe {
         if seat != Some("a") {
             return Ok(Vec::new());
         }
+        let field = |id: &str, disabled, choice| UiNode::Field {
+            id: id.into(),
+            label: "Name".into(),
+            max: 8,
+            send: "Save".into(),
+            example: None,
+            choice,
+            disabled,
+        };
         let off = UiNode::Button {
             id: "off".into(),
             label: "Off".into(),
             disabled: true,
             primary: false,
+            confirm: None,
+            icon: None,
+            quiet: false,
+            chosen: false,
         };
         let body = vec![
             button("arm", "Arm"),
             button("disarm", "Disarm"),
             button("secret", "Secret"),
             off,
+            field("name", false, None),
+            field("shut", true, None),
+            field(
+                "bid",
+                false,
+                Some(FieldChoice {
+                    label: "How many".into(),
+                    from: vec!["1".into(), "2".into()],
+                }),
+            ),
         ];
         Ok(vec![Panel {
             id: "p".into(),
             title: None,
             place: PanelPlace::Bottom,
+            pinned: false,
             body,
         }])
     }
@@ -574,6 +609,23 @@ fn dice_in_the_air_are_locked_until_they_settle_in_a_transaction_of_their_own() 
     accepted(mv(&mut r, "a", d[0], Location::cell("grid", 1, 0)));
 }
 
+#[test]
+fn a_die_can_be_turned_to_a_face_it_has_unless_it_is_in_the_air() {
+    let mut r = room();
+    let d = dice(&r);
+    let t = token(&r);
+    accepted(roll(&mut r, "a", vec![d[1]]));
+    r.edit(|table, _| {
+        assert_eq!(table.set_value(d[0], 4).unwrap().value, Some(4));
+        let mut refusal = |id, value| table.set_value(id, value).unwrap_err().to_string();
+        assert!(refusal(d[0], 0).contains("no face"));
+        assert!(refusal(d[0], 7).contains("no face"));
+        assert!(refusal(t, 1).contains("not a die"));
+        assert!(refusal(d[1], 4).contains("still rolling"));
+    });
+    assert_eq!(r.table().object(d[0]).unwrap().value, Some(4));
+}
+
 // ---------------------------------------------------------------- take-backs
 
 #[test]
@@ -887,6 +939,7 @@ impl Rules for Shuffler {
             id: "p".into(),
             title: None,
             place: PanelPlace::Bottom,
+            pinned: false,
             body: vec![button("go", "Go")],
         }])
     }
@@ -1044,6 +1097,109 @@ fn a_broken_setup_is_reported() {
 }
 
 #[test]
+fn whats_written_is_checked_and_comes_as_one_line() {
+    let mut r = room();
+    let write = |r: &mut Room, seat: &str, field: &str, text: &str| {
+        let (field, text, choice) = (field.into(), text.into(), None);
+        r.act(
+            seat,
+            Action::Write {
+                field,
+                text,
+                choice,
+            },
+        )
+        .unwrap()
+    };
+    accepted(write(&mut r, "a", "name", "\u{feff}  Mr\t\n X\u{0} "));
+    assert_eq!(r.log_for(Some("b")), ["name: Mr X"]);
+    refused(
+        write(&mut r, "a", "name", "Mr Xavier"),
+        "8 characters at most",
+    );
+    accepted(write(&mut r, "a", "name", "ééé éééé"));
+    refused(write(&mut r, "a", "name", " \n "), "Write something");
+    refused(write(&mut r, "a", "shut", "X"), "no \"shut\" field");
+    refused(write(&mut r, "a", "arm", "X"), "no \"arm\" field");
+    refused(write(&mut r, "b", "name", "X"), "no \"name\" field");
+    refused(press(&mut r, "a", "name"), "no \"name\" button");
+}
+
+#[test]
+fn a_fields_choice_is_one_of_its_own_and_has_to_be_made() {
+    let mut r = room();
+    let write = |r: &mut Room, field: &str, choice: Option<&str>| {
+        let (field, text) = (field.into(), "pears".into());
+        let choice = choice.map(String::from);
+        r.act(
+            "a",
+            Action::Write {
+                field,
+                text,
+                choice,
+            },
+        )
+        .unwrap()
+    };
+    accepted(write(&mut r, "bid", Some("2")));
+    assert_eq!(r.log_for(Some("b")), ["bid: pears 2"]);
+    refused(write(&mut r, "bid", None), "first: How many");
+    refused(write(&mut r, "bid", Some("3")), "first: How many");
+    refused(
+        write(&mut r, "name", Some("1")),
+        "nothing to choose in \"name\"",
+    );
+}
+
+#[test]
+fn a_zone_can_show_its_faces_to_some_seats_only() {
+    let pack = |seats: Value| {
+        json!({
+            "id": "org.tabletop.key", "name": "Key", "version": "0.0.0", "sdk": 0,
+            "seats": [
+                {"id": "a", "name": "A", "color": "#f00", "side": 0},
+                {"id": "b", "name": "B", "color": "#00f", "side": 180}
+            ],
+            "assets": {"cards": {"kind": "cardSheet", "path": "cards.png", "cols": 2, "rows": 1, "back": "back.png"}},
+            "prototypes": {"x": {"appearance": {"shape": "card", "size": [6, 9], "sheet": "cards", "index": 0}}},
+            "zones": {
+                "key": {"kind": "grid", "at": [0, 0], "cols": 2, "rows": 1, "cell": 9, "visibility": seats},
+                "open": {"kind": "grid", "at": [0, 20], "cols": 2, "rows": 1, "cell": 9}
+            },
+            "objects": [
+                {"proto": "x", "at": {"zone": "key", "cell": {"col": 0, "row": 0}}, "text": "ox"},
+                {"proto": "x", "at": {"zone": "open", "cell": {"col": 0, "row": 0}}, "text": "elk"}
+            ]
+        })
+    };
+    let r = Room::new(
+        Arc::new(Manifest::from_value(pack(json!(["a"]))).unwrap()),
+        None,
+        RoomConfig::default(),
+    )
+    .unwrap();
+    let seen = |viewer| {
+        let mut words: Vec<_> = r
+            .view(viewer)
+            .into_iter()
+            .map(|o| (o.location.zone().unwrap().to_owned(), o.proto, o.text))
+            .collect();
+        words.sort();
+        words
+    };
+    let shows = |zone: &str, text: &str| (zone.into(), Some("x".into()), Some(text.into()));
+    assert_eq!(seen(Some("a")), [shows("key", "ox"), shows("open", "elk")]);
+    for viewer in [Some("b"), None] {
+        assert_eq!(
+            seen(viewer),
+            [("key".into(), None, None), shows("open", "elk")]
+        );
+    }
+    let err = Manifest::from_value(pack(json!(["z"]))).unwrap_err();
+    assert!(err.0.contains("isn't a seat"), "{err}");
+}
+
+#[test]
 fn an_outward_hand_hides_faces_from_its_owner_and_shows_them_to_others() {
     let m = json!({
         "id": "org.tabletop.outward", "name": "Outward", "version": "0.0.0", "sdk": 0,
@@ -1129,4 +1285,77 @@ fn an_outward_hand_hides_faces_from_its_owner_and_shows_them_to_others() {
         ),
         (before.0.as_str(), before.1.as_str())
     );
+}
+
+// ---------------------------------------------------------------- a grid to arrange
+
+#[test]
+fn things_on_a_grid_of_ones_own_move_together_or_not_at_all() {
+    let mat = |seat: &str, z: i32| {
+        json!({"kind": "grid", "at": [0, z], "cols": 4, "rows": 3, "cell": 2,
+               "arrangedBy": seat, "mask": ["xxxx", "xxxx", "xxx."]})
+    };
+    let at = |zone: &str, col: i32, row: i32| json!({"proto": "tile", "at": {"zone": zone, "cell": {"col": col, "row": row}}});
+    let m = json!({
+        "id": "org.tabletop.mats", "name": "Mats", "version": "0.0.0", "sdk": 0,
+        "seats": [
+            {"id": "a", "name": "A", "color": "#f00", "side": 0},
+            {"id": "b", "name": "B", "color": "#00f", "side": 180}
+        ],
+        "assets": {},
+        "prototypes": {"tile": {"appearance": {"shape": "token", "diameter": 2, "height": 0.5}}},
+        "zones": {"mat-a": mat("a", 10), "mat-b": mat("b", -10), "bag": {"kind": "area", "at": [0, 0], "size": [5, 5]}},
+        "objects": [at("mat-a", 0, 0), at("mat-a", 1, 0), at("mat-a", 3, 0), at("mat-b", 0, 0),
+                    {"proto": "tile", "at": {"zone": "bag"}}]
+    });
+    let m = Arc::new(Manifest::from_json(&m.to_string()).unwrap());
+    let mut room = Room::new(m, None, RoomConfig::default()).unwrap();
+    let ids: Vec<ObjectId> = room
+        .table()
+        .objects(&Filter::default())
+        .iter()
+        .map(|o| o.id)
+        .collect();
+    let [left, right, apart, theirs, bagged] = ids[..] else {
+        panic!("five tiles")
+    };
+    let mut shift = |seat: &str, objects: &[ObjectId], col: i32, row: i32| {
+        let objects = objects.to_vec();
+        let by = Cell::new(col, row);
+        let verdict = room.act(seat, Action::Shift { objects, by }).unwrap();
+        let cells: Vec<Location> = [left, right, apart]
+            .iter()
+            .map(|&id| room.table().object(id).unwrap().location)
+            .collect();
+        (verdict.reason().unwrap_or("ok").to_owned(), cells)
+    };
+    let cells = |cells: [(i32, i32); 3]| cells.map(|(c, r)| Location::cell("mat-a", c, r)).to_vec();
+    let start = cells([(0, 0), (1, 0), (3, 0)]);
+
+    // Each may take the place another of them leaves.
+    let (said, now) = shift("a", &[left, right], 1, 0);
+    assert_eq!(
+        (said.as_str(), now),
+        ("ok", cells([(1, 0), (2, 0), (3, 0)]))
+    );
+    // Onto one that stays, nothing moves.
+    let (said, now) = shift("a", &[left, right], 1, 0);
+    assert_eq!(said, "That square is full.");
+    assert_eq!(now, cells([(1, 0), (2, 0), (3, 0)]));
+    assert_eq!(shift("a", &[left, right], -1, 0).1, start);
+
+    for (seat, objects, by, reason) in [
+        ("a", vec![left, right], (-1, 0), "no room for them"),
+        ("a", vec![apart], (0, 2), "no room for them"),
+        ("a", vec![left], (i32::MAX, i32::MIN), "no room for them"),
+        ("b", vec![left], (0, 1), "aren't yours"),
+        ("a", vec![left, theirs], (0, 1), "one grid"),
+        ("a", vec![left, left], (0, 1), "one grid"),
+        ("a", vec![left, bagged], (0, 1), "on a grid"),
+        ("a", vec![], (0, 1), "on a grid"),
+    ] {
+        let (said, now) = shift(seat, &objects, by.0, by.1);
+        assert!(said.contains(reason), "{said}, not {reason}");
+        assert_eq!(now, start);
+    }
 }

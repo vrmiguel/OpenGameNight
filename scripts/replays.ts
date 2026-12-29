@@ -4,8 +4,8 @@
 // and must see the same things. So a replay checks the engine, the script host
 // and the harness against each other, on the real packs.
 
-import type { BotMove, Location, ObjectId, Panel, Verdict } from "../sdk/src/index.ts";
-import { buttonsIn } from "../sdk/src/index.ts";
+import type { BotMove, Cell, Location, ObjectId, Panel, Random, Verdict } from "../sdk/src/index.ts";
+import { buttonsIn, fieldsIn } from "../sdk/src/index.ts";
 import { harness, seededRandom } from "../sdk/testing/harness.ts";
 import { packs, type PackName } from "./packs.ts";
 
@@ -17,7 +17,40 @@ export interface Scenario {
   options?: Record<string, unknown>;
   enforce?: boolean;
   steps: number;
+  /**
+   * What a player does where the hints don't say, as on a grid of one's own: a
+   * seat's next action, or null to leave it to the random player.
+   */
+  player?: (table: AnyTable, seat: string, random: Random) => Record<string, unknown> | null;
 }
+
+type AnyTable = ReturnType<typeof harness>["table"];
+
+/**
+ * Joins tiles into one crossword of nonsense, each beside another. Now and then it
+ * moves some of them together, puts one where another is, or throws one back. The
+ * first seat is the quickest.
+ */
+const letters: Scenario["player"] = (table, seat, random) => {
+  const zone = `tiles-${seat}`;
+  const grid = table.grid(zone);
+  const mine = table.objects({ zone }).flatMap((o) => ("cell" in o.location ? [{ id: o.id, cell: o.location.cell }] : []));
+  const round = ({ col, row }: Cell): Cell[] => [{ col: col - 1, row }, { col: col + 1, row }, { col, row: row - 1 }, { col, row: row + 1 }].filter((c) => grid.usable(c));
+  const joined = mine.filter((t) => round(t.cell).some((c) => grid.top(c)));
+  const loose = mine.filter((t) => !joined.includes(t));
+  const chance = random.int(0, 99);
+  if (chance < 4) return { kind: "move", object: random.pick(mine).id, to: { zone: "heap" } };
+  if (chance < 8 && joined.length) return { kind: "move", object: random.pick(joined).id, to: { zone, cell: random.pick(joined).cell } };
+  if (chance < 16 && joined.length) {
+    return { kind: "shift", objects: joined.map((t) => t.id), by: { col: random.int(-1, 1), row: random.int(-1, 1) } };
+  }
+  if (!loose.length || (seat !== "p1" && chance < 70)) return null;
+  const free = (joined.length ? joined : loose.slice(1)).flatMap((t) => round(t.cell)).filter((c) => !grid.top(c));
+  return { kind: "move", object: loose[0]!.id, to: { zone, cell: random.pick(free) } };
+};
+
+/** What the random player writes in fields. */
+const LINES = ["river", "  Sky\t ", "very", "two words", "nothing", " ", "24/7", "much too long for a line like this, whatever it's for"];
 
 /** Each seed is one whose random player gets round to most of what the game has. */
 export const scenarios: Scenario[] = [
@@ -31,16 +64,21 @@ export const scenarios: Scenario[] = [
   { name: "five-dice", pack: "five-dice", seed: 14, seats: ["p1", "p2"], steps: 200 },
   { name: "goofspiel", pack: "goofspiel", seed: 21, seats: ["p1", "p2"], steps: 200 },
   { name: "goofspiel-three-carry", pack: "goofspiel", seed: 17, options: { ties: "carries over" }, steps: 250 },
+  { name: "hex", pack: "hex", seed: 1, steps: 200 },
+  { name: "hex-no-swap", pack: "hex", seed: 2, options: { swap: "off", level: "hard" }, steps: 100 },
   { name: "hexbugs", pack: "hexbugs", seed: 3, steps: 200 },
   { name: "hexbugs-sandbox", pack: "hexbugs", seed: 7, enforce: false, steps: 40 },
   { name: "four-in-a-row", pack: "four-in-a-row", seed: 9, steps: 120 },
   { name: "four-walls", pack: "four-walls", seed: 1, seats: ["red", "yellow"], steps: 200 },
   { name: "four-walls-three", pack: "four-walls", seed: 8, steps: 250 },
   { name: "dominoes", pack: "dominoes", seed: 3, steps: 150 },
+  { name: "loose-letters", pack: "loose-letters", seed: 4, steps: 300, player: letters },
   { name: "ludo", pack: "ludo", seed: 12, seats: ["red", "yellow"], options: { pieces: 2 }, steps: 500 },
   { name: "ludo-house-rules", pack: "ludo", seed: 8, options: { pieces: 3, enter: "1 or 6", blocks: "on", until: "only one is left" }, steps: 300 },
   { name: "arcana", pack: "arcana", seed: 5, seats: ["p1", "p2"], steps: 200 },
   { name: "arcana-stacking", pack: "arcana", seed: 11, seats: ["p1", "p2", "p3"], options: { stacking: "on", level: "hard" }, steps: 200 },
+  { name: "double-meaning", pack: "double-meaning", seed: 1, steps: 200 },
+  { name: "double-meaning-four", pack: "double-meaning", seed: 2, seats: ["red-clue", "blue-clue", "red-1", "blue-1"], steps: 150 },
   { name: "fireworks", pack: "fireworks", seed: 4, seats: ["p1", "p2"], steps: 200 },
   { name: "fireworks-four", pack: "fireworks", seed: 9, seats: ["p1", "p2", "p3", "p4"], steps: 200 },
 ];
@@ -168,6 +206,11 @@ export function record(s: Scenario): Replay {
       steps.push({ do: { clock: ms }, seen: changed() });
       continue;
     }
+    const own = roll < 80 ? s.player?.(h.table, seat, rnd) : null;
+    if (own) {
+      act(seat, own);
+      continue;
+    }
     if (roll < 14) {
       // Junk: mostly refused, by the engine or the rules.
       const object = rnd.pick(objects());
@@ -184,7 +227,14 @@ export function record(s: Scenario): Replay {
       continue;
     }
 
-    // Something sensible: an enabled button, or a drop on a hinted place.
+    // Something sensible: a line in a field, an enabled button, or a drop on a hinted place.
+    const fields = fieldsIn(h.ui(seat as never)).filter((f) => !f.disabled);
+    if (fields.length && chance(0.7)) {
+      const { id, choice } = rnd.pick(fields);
+      const chosen = choice && !chance(0.1) ? { choice: rnd.pick([...choice.from, "none of them"]) } : {};
+      act(seat, { kind: "write", field: id, text: rnd.pick(LINES), ...chosen });
+      continue;
+    }
     const buttons = buttonsIn(h.ui(seat as never)).filter((b) => !b.disabled);
     const moves: { object: ObjectId; to: Location; hints: Location[] }[] = [];
     for (const id of objects()) {

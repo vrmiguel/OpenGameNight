@@ -26,7 +26,12 @@ var pack = (() => {
   });
 
   // sdk/src/ui.ts
-  var text = (text2, tone) => tone === void 0 ? { kind: "text", text: text2 } : { kind: "text", text: text2, tone };
+  var text = (text2, tone, short) => ({
+    kind: "text",
+    text: text2,
+    ...tone === void 0 ? {} : { tone },
+    ...short === void 0 ? {} : { short }
+  });
   var button = (id, label, opts = {}) => ({
     kind: "button",
     id,
@@ -104,7 +109,7 @@ var pack = (() => {
   var manifest = defineManifest({
     id: "org.tabletop.ludo",
     name: "Ludo",
-    about: "A traditional game: the race home that grew out of India's Pachisi.",
+    about: "Roll a six to get out, then race home before you're caught.",
     version: "0.1.0",
     sdk: 0,
     // In this order, so that two players taking the first free seats sit across from each other.

@@ -3,13 +3,14 @@ use crate::connection::Connection;
 use crate::names::{new_token, random, random_seed, tidy_nickname};
 use crate::packs::PackSource;
 use crate::physics::{self, Poses};
+use opentabletop_engine::ui::buttons_in;
 use opentabletop_engine::{
-    Action, Filter, Location, ObjectId, Room, RoomConfig, Rules, Seed, Verdict,
+    Action, Filter, Location, ObjectId, Room, RoomConfig, Rules, Seed, Verdict, manifest::SeatDef,
 };
 use opentabletop_physics::{FRAME_MS, Pose};
 use opentabletop_protocol::{
-    ClientAction, ClientMessage, JoinError, Joined, LogChange, Member, MemberId, Refusal, Rolling,
-    RoomInfo, ServerMessage, Stage, Token, Update, close,
+    ClientAction, ClientMessage, JoinError, Joined, LogChange, Member, MemberId, ObjectsChange,
+    Refusal, Rolling, RoomInfo, ServerMessage, Stage, Token, Update, close,
 };
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap};
@@ -196,6 +197,15 @@ impl Game {
     }
 }
 
+/// What became of a computer player's go.
+enum Turn {
+    Moved,
+    /// Its pack says it has nothing to do until something changes.
+    Waits,
+    /// It was to move, but nothing it tried worked.
+    Failed,
+}
+
 pub(crate) struct RoomTask {
     app: Arc<App>,
     code: String,
@@ -215,6 +225,8 @@ pub(crate) struct RoomTask {
     /// When a computer player who is to move does. `None`: none is, or none had
     /// anything to do and they wait for something to change.
     computers_move: Option<Instant>,
+    /// How many times in a row the computers failed to do anything at all.
+    computers_failed: u32,
     /// The computer player that moved last: the others go before it does again.
     last_computer: MemberId,
     /// When the last connection was lost, or the room was made.
@@ -246,6 +258,7 @@ impl RoomTask {
             played: 0,
             dice: fastrand::Rng::with_seed(random_seed()),
             computers_move: None,
+            computers_failed: 0,
             last_computer: 0,
             empty_since: Some(Instant::now()),
             members_changed: false,
@@ -328,11 +341,24 @@ impl RoomTask {
         if self.computers_move.is_some_and(|at| at <= now) {
             self.computers_move = None;
             // The first with something to do does it; the others see it first.
+            let mut failed = false;
             for (member, seat) in self.computers_up() {
-                if self.play_computer(&seat) {
-                    self.last_computer = member;
-                    break;
+                match self.play_computer(&seat) {
+                    Turn::Moved => {
+                        self.last_computer = member;
+                        self.computers_failed = 0;
+                        return;
+                    }
+                    Turn::Waits => {}
+                    Turn::Failed => failed = true,
                 }
+            }
+            if failed {
+                // Nothing changed, so nothing else would have it try again. Less and
+                // less often, as rules that are broken stay so.
+                let wait = self.app.settings.computers_wait * (1 << self.computers_failed.min(6));
+                self.computers_move = Some(Instant::now() + wait);
+                self.computers_failed += 1;
             }
         }
     }
@@ -358,10 +384,10 @@ impl RoomTask {
     }
 
     /// A computer player moves: as its pack says, or if that fails, anywhere it
-    /// may go, so that the game goes on. Whether it did anything.
-    fn play_computer(&mut self, seat: &str) -> bool {
+    /// may go or with any button it may press, so that the game goes on.
+    fn play_computer(&mut self, seat: &str) -> Turn {
         let Some(game) = &mut self.game else {
-            return false;
+            return Turn::Waits;
         };
         let done = match game.room.bot(seat) {
             Ok(Some(action)) => match game.room.act(seat, action) {
@@ -376,18 +402,21 @@ impl RoomTask {
                 }
             },
             // It waits.
-            Ok(None) => return false,
+            Ok(None) => return Turn::Waits,
             Err(error) => {
                 warn!(code = %self.code, seat, %error, "a computer couldn't choose a move");
                 false
             }
         };
-        let done = done || move_anywhere(&mut game.room, seat, &mut self.dice);
-        if done {
-            self.game_changed = true;
-            self.after_game_change();
+        let done = done
+            || move_anywhere(&mut game.room, seat, &mut self.dice)
+            || press_anything(&mut game.room, seat, &mut self.dice);
+        if !done {
+            return Turn::Failed;
         }
-        done
+        self.game_changed = true;
+        self.after_game_change();
+        Turn::Moved
     }
 
     /// Whatever changed the game: dice thrown or moved, a match that's over.
@@ -413,8 +442,9 @@ impl RoomTask {
             self.computers_move = None;
         } else if self.game_changed {
             // Once they wait to move, nothing else (a clock ticking, say) puts it off.
-            let wait = self.app.settings.computers_wait;
-            self.computers_move.get_or_insert(Instant::now() + wait);
+            // One that failed needn't wait any longer than the others.
+            let soon = Instant::now() + self.app.settings.computers_wait;
+            self.computers_move = Some(self.computers_move.map_or(soon, |at| at.min(soon)));
         }
     }
 
@@ -811,7 +841,14 @@ impl RoomTask {
             .values()
             .filter_map(|m| Some((m.seat.clone()?, m.nickname.clone())))
             .collect();
-        if (seated.len() as u32) < pack.info.min_players.max(1) {
+        // Computers play with people, not on their own.
+        let someone = self.people().any(|(_, m)| m.seat.is_some());
+        let taken = |id: &str| seated.iter().any(|(seat, _)| seat == id);
+        let missing = |s: &SeatDef| s.needed && !taken(&s.id);
+        if !someone
+            || (seated.len() as u32) < pack.info.min_players
+            || pack.manifest.seats.iter().any(missing)
+        {
             return Err(Refusal::NotEnoughPlayers);
         }
         let broken = |e: &dyn std::fmt::Display| Refusal::Broken {
@@ -846,6 +883,7 @@ impl RoomTask {
         self.members_changed = true;
         self.game_changed = true;
         self.computers_move = None;
+        self.computers_failed = 0;
         self.after_game_change();
         Ok(())
     }
@@ -1035,6 +1073,24 @@ fn move_anywhere(room: &mut Room, seat: &str, rng: &mut fastrand::Rng) -> bool {
     })
 }
 
+/// Presses any button `seat` has that works, other than those that ask to confirm,
+/// such as resigning. Whether any did.
+fn press_anything(room: &mut Room, seat: &str, rng: &mut fastrand::Rng) -> bool {
+    let panels = room.ui(Some(seat)).unwrap_or_default();
+    let mut buttons: Vec<String> = buttons_in(&panels)
+        .into_iter()
+        .filter(|b| !b.disabled && !b.confirm)
+        .map(|b| b.id.to_owned())
+        .collect();
+    rng.shuffle(&mut buttons);
+    buttons.into_iter().any(|button| {
+        matches!(
+            room.act(seat, Action::Button { button }),
+            Ok(Verdict::Accepted)
+        )
+    })
+}
+
 /// An action with this seat's aliases, in the engine's ids.
 fn resolved(room: &Room, seat: &str, action: ClientAction) -> Result<Action, Refusal> {
     let resolve = |alias: &str| room.resolve(Some(seat), alias).ok_or(Refusal::NoSuchObject);
@@ -1043,6 +1099,13 @@ fn resolved(room: &Room, seat: &str, action: ClientAction) -> Result<Action, Ref
             object: resolve(&object)?,
             to,
         },
+        ClientAction::Shift { objects, by } => Action::Shift {
+            objects: objects
+                .iter()
+                .map(|o| resolve(o))
+                .collect::<Result<_, _>>()?,
+            by,
+        },
         ClientAction::Flip { object } => Action::Flip {
             object: resolve(&object)?,
         },
@@ -1050,6 +1113,15 @@ fn resolved(room: &Room, seat: &str, action: ClientAction) -> Result<Action, Ref
             dice: dice.iter().map(|d| resolve(d)).collect::<Result<_, _>>()?,
         },
         ClientAction::Button { button } => Action::Button { button },
+        ClientAction::Write {
+            field,
+            text,
+            choice,
+        } => Action::Write {
+            field,
+            text,
+            choice,
+        },
     })
 }
 
@@ -1100,6 +1172,7 @@ fn view(game: &Game, seat: Option<&str>) -> Update {
         rolling: Some(rolling),
         poses: Some(poses),
         objects: Some(room.view(seat)),
+        changed: None,
         panels: Some(panels),
         log: Some(LogChange {
             keep: 0,
@@ -1138,7 +1211,13 @@ fn changes(sent: Option<&Update>, full: &Update) -> Option<Update> {
         any = true;
     }
     if full.objects != sent.objects {
-        update.objects.clone_from(&full.objects);
+        update.changed = match (&sent.objects, &full.objects) {
+            (Some(old), Some(new)) => ObjectsChange::between(old, new),
+            _ => None,
+        };
+        if update.changed.is_none() {
+            update.objects.clone_from(&full.objects);
+        }
         any = true;
     }
     if full.panels != sent.panels {

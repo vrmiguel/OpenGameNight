@@ -161,4 +161,92 @@ test.describe("on a phone", () => {
     await drawer.click();
     await expect(ana!.page.locator(".drawer-body")).toBeVisible();
   });
+
+  test("resigning is a small button at the top, which asks first", async ({ table }) => {
+    const [red, blue] = await table.sitDown("Hex", 2, { phone: true });
+    const resign = red!.page.locator(".top").getByRole("button", { name: "Resign", exact: true });
+    const sure = red!.button("Yes, resign");
+    const box = (await resign.boundingBox())!;
+    expect(box.width, "just the icon").toBeLessThan(50);
+
+    // Tapped by accident, even twice at once, it only asks, and then it stops asking.
+    await resign.dblclick();
+    await expect(sure).toHaveText("Sure?");
+    await expect(sure).toHaveCSS("background-color", "rgb(181, 47, 53)");
+    await expect(resign).toBeVisible({ timeout: 6000 });
+    await expect(blue!.page.locator(".result")).toHaveCount(0);
+
+    await red!.confirm("Resign", "Yes, resign");
+    await expect(blue!.page.getByRole("heading", { name: "You won!" })).toBeVisible();
+  });
+
+  test("computers don't play on their own: someone has to take a side", async ({ table }) => {
+    const [ana] = await table.sitDown("Four in a Row", 1, { start: false, phone: true });
+    const start = ana!.button("Start the game");
+    await ana!.button("Add computer as Yellow").click();
+    await expect(start).toBeEnabled();
+    await ana!.button("Spectate instead").click();
+    await expect(ana!.page.getByText("Waiting for 1 more player.")).toBeVisible();
+    await ana!.button("Add computer as Red").click();
+    await expect(ana!.page.getByText("At least one person has to play.")).toBeVisible();
+    await expect(start).toBeDisabled();
+    await ana!.button("Remove Computer 2 from Red").click();
+    await ana!.button("Play as Red").click();
+    await expect(start).toBeEnabled();
+  });
+
+  test("playing again without enough players opens the room, which says what's missing", async ({ table }) => {
+    const [host, ben] = await table.sitDown("Chess", 2, { phone: true });
+    await host!.confirm("Resign", "Yes, resign");
+    await ben!.button("Sides").click();
+    await ben!.button("Spectate instead").click();
+    await expect(ben!.button("Play as Black")).toBeVisible();
+    await host!.button("Play again").click();
+    await expect(host!.page.getByText("Waiting for 1 more player.")).toBeVisible();
+    await ben!.button("Play as Black").click();
+    await host!.page.locator(".lobby").getByRole("button", { name: "Play again" }).click();
+    await expect(host!.page.locator(".status.mine")).toBeVisible();
+  });
+
+  test("in the room, the players line up, and no button covers a side's name", async ({ table }) => {
+    const [ana] = await table.sitDown("Arcana", 2, { start: false, phone: true });
+    await ana!.button("Add computer as Player 3").click();
+    const rows = ana!.page.locator(".slot");
+    await expect(rows.locator(".who")).toHaveCount(3);
+    const lefts = await rows.locator(".who").evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().left)));
+    expect(new Set(lefts).size, `${lefts}`).toBe(1);
+    // The last is open, with a button for a computer and one to play.
+    const name = (await rows.last().locator(".side").boundingBox())!;
+    const button = (await rows.last().getByRole("button").first().boundingBox())!;
+    expect(button.x).toBeGreaterThan(name.x + name.width);
+  });
+});
+
+test("the table is drawn while something on it moves, and not while it lies still", async ({ table }) => {
+  const [ana] = await table.sitDown("Chess");
+  const drawn = async () => (await ana!.probe()).drawn;
+  /** Waits until it hasn't been drawn for half a second. */
+  const asleep = async () => {
+    let last = -1;
+    await expect
+      .poll(async () => last === (last = await drawn()), { intervals: [500], message: "the table to be left alone" })
+      .toBe(true);
+  };
+  await ana!.settle();
+  await asleep();
+
+  // A pawn under the mouse rises, all the way, and stays up.
+  const pawn = (await pawnOn(ana!, 4, 1))!;
+  await ana!.page.mouse.move(...(await ana!.pointAt(pawn.id)));
+  await expect.poll(async () => (await ana!.thing(pawn.id)).at[1]).toBeLessThan(pawn.at[1] - 3);
+  await asleep();
+
+  // Turned by the camera's own inertia, the table comes to rest too.
+  const before = (await ana!.probe()).sun;
+  await ana!.page.mouse.move(200, 600);
+  await ana!.page.mouse.down({ button: "right" });
+  await ana!.page.mouse.move(320, 600, { steps: 5 });
+  await ana!.page.mouse.up({ button: "right" });
+  await expect.poll(async () => Math.abs((await ana!.probe()).sun - before)).toBeGreaterThan(5);
+  await asleep();
 });

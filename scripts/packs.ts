@@ -9,12 +9,15 @@ import checkers from "../games/checkers/game.ts";
 import chess from "../games/chess/game.ts";
 import crazyEights from "../games/crazy-eights/game.ts";
 import dominoes from "../games/dominoes/game.ts";
+import doubleMeaning from "../games/double-meaning/game.ts";
 import fireworks from "../games/fireworks/game.ts";
 import fiveDice from "../games/five-dice/game.ts";
 import fourInARow from "../games/four-in-a-row/game.ts";
 import fourWalls from "../games/four-walls/game.ts";
 import goofspiel from "../games/goofspiel/game.ts";
+import hex from "../games/hex/game.ts";
 import hexbugs from "../games/hexbugs/game.ts";
+import looseLetters from "../games/loose-letters/game.ts";
 import ludo from "../games/ludo/game.ts";
 
 export const packs = {
@@ -24,12 +27,15 @@ export const packs = {
   chess,
   "crazy-eights": crazyEights,
   dominoes,
+  "double-meaning": doubleMeaning,
   fireworks,
   "five-dice": fiveDice,
   "four-in-a-row": fourInARow,
   "four-walls": fourWalls,
   goofspiel,
+  hex,
   hexbugs,
+  "loose-letters": looseLetters,
   ludo,
 };
 

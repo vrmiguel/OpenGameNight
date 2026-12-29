@@ -10,7 +10,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::location::{Location, ObjectId};
+use crate::location::{Cell, Location, ObjectId};
 use crate::rng::Rng;
 use crate::room::Game;
 use crate::table::{Table, TableError, TableView};
@@ -25,6 +25,11 @@ pub enum Action {
         object: ObjectId,
         to: Location,
     },
+    /// Move these, all on one grid, by so many columns and rows.
+    Shift {
+        objects: Vec<ObjectId>,
+        by: Cell,
+    },
     Flip {
         object: ObjectId,
     },
@@ -33,6 +38,13 @@ pub enum Action {
     },
     Button {
         button: String,
+    },
+    /// Something written in a field, with one of its choices if it has any.
+    Write {
+        field: String,
+        text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        choice: Option<String>,
     },
 }
 
@@ -54,6 +66,12 @@ pub enum Intent {
         from: Location,
         to: Location,
     },
+    /// Only on a grid that's the seat's to arrange, and each lands on it.
+    Shift {
+        seat: String,
+        objects: Vec<ObjectId>,
+        by: Cell,
+    },
     Flip {
         seat: String,
         object: ObjectId,
@@ -71,6 +89,14 @@ pub enum Intent {
         seat: String,
         button: String,
     },
+    /// One line, as long as the field takes at most, and never empty.
+    Write {
+        seat: String,
+        field: String,
+        text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        choice: Option<String>,
+    },
     /// Sent by the engine when a timer runs out. Can't be rejected.
     Timeout {
         timer: String,
@@ -81,10 +107,12 @@ impl Intent {
     pub fn seat(&self) -> Option<&str> {
         match self {
             Intent::Move { seat, .. }
+            | Intent::Shift { seat, .. }
             | Intent::Flip { seat, .. }
             | Intent::Roll { seat, .. }
             | Intent::Settled { seat, .. }
-            | Intent::Button { seat, .. } => Some(seat),
+            | Intent::Button { seat, .. }
+            | Intent::Write { seat, .. } => Some(seat),
             Intent::Timeout { .. } => None,
         }
     }
@@ -97,10 +125,12 @@ impl Intent {
     pub fn kind(&self) -> &'static str {
         match self {
             Intent::Move { .. } => "move",
+            Intent::Shift { .. } => "shift",
             Intent::Flip { .. } => "flip",
             Intent::Roll { .. } => "roll",
             Intent::Settled { .. } => "settled",
             Intent::Button { .. } => "button",
+            Intent::Write { .. } => "write",
             Intent::Timeout { .. } => "timeout",
         }
     }
@@ -242,6 +272,7 @@ impl Info<'_> {
 #[derive(Debug)]
 pub(crate) enum Pending {
     Move { object: ObjectId, to: Location },
+    Shift { objects: Vec<ObjectId>, by: Cell },
     Flip { object: ObjectId },
     Roll { dice: Vec<ObjectId> },
 }
@@ -333,11 +364,20 @@ impl Draft {
     /// Carries out the player's own action: moves the dropped object, flips,
     /// throws. Before this the table is as the player found it. The engine calls
     /// it after the hook if the hook didn't. Does nothing the second time, and
-    /// nothing for buttons and the engine's intents.
+    /// nothing for buttons, what's written and the engine's intents.
     pub fn perform(&mut self) -> Result<(), HookError> {
         let table = &mut self.game.table;
         match self.pending.take() {
             Some(Pending::Move { object, to }) => drop(table.move_to(object, &to)?),
+            Some(Pending::Shift { objects, by }) => {
+                for object in objects {
+                    // One the hook took off the grid stays where it put it.
+                    if let Some(Location::Cell { zone, cell }) = table.location_of(object) {
+                        let cell = cell.shifted(by);
+                        table.move_to(object, &Location::Cell { zone, cell })?;
+                    }
+                }
+            }
             Some(Pending::Flip { object }) => drop(table.flip(object, None)?),
             Some(Pending::Roll { dice }) => table.roll(&dice)?,
             None => {}

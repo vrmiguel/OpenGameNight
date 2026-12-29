@@ -38,6 +38,20 @@ pub struct SeatDef {
     pub name: String,
     pub color: String,
     pub side: f64,
+    /// The game can't start without someone in it.
+    #[serde(default)]
+    pub needed: bool,
+    /// What its camera starts on. Only the client cares.
+    #[serde(default)]
+    pub focus: Option<Focus>,
+}
+
+/// A zone, by name, or a part of the table.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(untagged)]
+pub enum Focus {
+    Zone(String),
+    Part { at: [f64; 2], size: [f64; 2] },
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -142,12 +156,15 @@ impl Prototype {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Visibility {
     #[default]
     Public,
     Owner,
+    /// These seats: written as a list, without a name.
+    #[serde(untagged)]
+    Seats(Vec<String>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -183,19 +200,27 @@ pub enum Zone {
 }
 
 #[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct GridZone {
     pub at: [f64; 2],
     #[serde(default)]
     pub rotation: Option<f64>,
     pub cols: u32,
     pub rows: u32,
-    /// Square cells, or hexagons. The engine only tells them apart by name: a
+    /// Square cells, hexagons or wedges. The engine only tells them apart by name: a
     /// cell is a cell, and which are neighbours is the rules' business.
     #[serde(default)]
     pub shape: GridShape,
     pub cell: f64,
+    /// For wedges: how long one is, and how far apart two rows' tips are.
+    #[serde(default)]
+    pub length: Option<f64>,
+    #[serde(default)]
+    pub gap: Option<f64>,
     #[serde(default)]
     pub capacity: Option<u32>,
+    #[serde(default)]
+    pub visibility: Visibility,
     /// Things on one cell stand side by side in it. Only the client cares.
     #[serde(default)]
     pub share: bool,
@@ -216,6 +241,12 @@ pub struct GridZone {
     /// from. Like `upright`, only the client's business.
     #[serde(default)]
     pub drop: Option<IndexMap<String, String>>,
+    /// Its cells aren't drawn. Only the client cares.
+    #[serde(default)]
+    pub unmarked: bool,
+    /// The seat that may move several things on it together.
+    #[serde(default)]
+    pub arranged_by: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -224,6 +255,8 @@ pub enum GridShape {
     #[default]
     Square,
     Hex,
+    /// Long and narrowing to a tip, as a backgammon board's points.
+    Wedge,
 }
 
 impl GridZone {
@@ -277,6 +310,12 @@ pub struct AreaZone {
     /// Not outlined or named on the table; only the client cares.
     #[serde(default)]
     pub unmarked: bool,
+    /// Its things lie about in a heap; only the client cares.
+    #[serde(default)]
+    pub scatter: bool,
+    /// Its things stand on edge in a line; only the client cares.
+    #[serde(default)]
+    pub rack: bool,
     #[serde(default)]
     pub visibility: Visibility,
 }
@@ -292,6 +331,8 @@ pub struct Spawn {
     pub state: Option<String>,
     #[serde(default)]
     pub face_up: Option<bool>,
+    #[serde(default)]
+    pub text: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -360,6 +401,22 @@ impl Manifest {
             if self.seats[..i].iter().any(|t| t.id == s.id) {
                 return fail(format!("seat {:?} is declared twice", s.id));
             }
+            if let Some(Focus::Part { size, .. }) = &s.focus
+                && size.iter().any(|&s| s.is_nan() || s <= 0.0)
+            {
+                return fail(format!(
+                    "seat {:?}: its camera starts on a part of the table of no size",
+                    s.id
+                ));
+            }
+            if let Some(Focus::Zone(focus)) = &s.focus
+                && !matches!(self.zones.get(focus), Some(z) if !matches!(z, Zone::Hand(_)))
+            {
+                return fail(format!(
+                    "seat {:?}: its camera starts on {focus:?}, which isn't a place on the table",
+                    s.id
+                ));
+            }
         }
         for (id, p) in &self.prototypes {
             if let Some(sides) = p.die_sides()
@@ -378,12 +435,36 @@ impl Manifest {
             }
         }
         for (id, z) in &self.zones {
+            let visibility = match z {
+                Zone::Grid(g) => &g.visibility,
+                Zone::Pile(p) => &p.visibility,
+                Zone::Area(a) => &a.visibility,
+                Zone::Hand(_) => &Visibility::Public,
+            };
+            if let Visibility::Seats(seats) = visibility
+                && let Some(seat) = seats.iter().find(|s| !self.seat_ids().any(|t| t == *s))
+            {
+                return fail(format!(
+                    "zone {id:?}: {seat:?} sees what's in it, but isn't a seat"
+                ));
+            }
             match z {
                 Zone::Grid(g) => {
                     if g.cols == 0 || g.rows == 0 {
                         return fail(format!("grid {id:?} has no cells"));
                     }
-                    if g.upright && (g.shape == GridShape::Hex || g.capacity() > 1) {
+                    if (g.shape == GridShape::Wedge) != g.length.is_some() {
+                        return fail(format!("grid {id:?}: wedges, and only they, have a length"));
+                    }
+                    if g.shape == GridShape::Wedge && g.rows > 2 {
+                        return fail(format!(
+                            "grid {id:?}: wedges stand in one row, or two with their tips together"
+                        ));
+                    }
+                    if g.gap.is_some() && g.shape != GridShape::Wedge {
+                        return fail(format!("grid {id:?}: only wedges have a gap"));
+                    }
+                    if g.upright && (g.shape != GridShape::Square || g.capacity() > 1) {
                         return fail(format!(
                             "grid {id:?}: an upright grid has square cells, one object each"
                         ));
@@ -411,6 +492,18 @@ impl Manifest {
                                     "grid {id:?}: what {seat:?} drops comes from {from:?}, which isn't an area or a pile"
                                 ));
                             }
+                        }
+                    }
+                    if let Some(seat) = &g.arranged_by {
+                        if !self.seats.iter().any(|s| s.id == *seat) {
+                            return fail(format!(
+                                "grid {id:?}: {seat:?} arranges it, but isn't a seat"
+                            ));
+                        }
+                        if g.upright || g.shape != GridShape::Square || g.capacity() > 1 {
+                            return fail(format!(
+                                "grid {id:?}: a grid to arrange is flat, with square cells, one object each"
+                            ));
                         }
                     }
                     if let Some(mask) = &g.mask {
@@ -478,13 +571,18 @@ mod tests {
             rows: 2,
             shape: GridShape::Square,
             cell: 1.0,
+            length: None,
+            gap: None,
             capacity: None,
+            visibility: Visibility::Public,
             mask: mask.map(|m| m.iter().map(|r| r.to_string()).collect()),
             upright: false,
             elevation: None,
             drop: None,
             share: false,
             routes: Vec::new(),
+            unmarked: false,
+            arranged_by: None,
         }
     }
 
@@ -521,6 +619,28 @@ mod tests {
     }
 
     #[test]
+    fn wedges_have_a_length_and_stand_in_two_rows_at_most() {
+        let with = |shape: &str, rows: u32, extra: serde_json::Value| {
+            let mut g = serde_json::json!({"kind": "grid", "at": [0, 0], "cols": 12, "rows": rows,
+                                           "cell": 4, "shape": shape, "capacity": 15});
+            g.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            with_grid(g)
+        };
+        let ok = with("wedge", 2, serde_json::json!({"length": 17, "gap": 5})).unwrap();
+        let Zone::Grid(g) = &ok.zones["wall"] else {
+            panic!("not a grid")
+        };
+        assert_eq!((g.length, g.gap), (Some(17.0), Some(5.0)));
+        assert!(with("wedge", 1, serde_json::json!({"length": 17})).is_ok());
+        assert!(with("wedge", 2, serde_json::json!({})).is_err());
+        assert!(with("wedge", 3, serde_json::json!({"length": 17})).is_err());
+        assert!(with("square", 2, serde_json::json!({"length": 17})).is_err());
+        assert!(with("square", 2, serde_json::json!({"gap": 5})).is_err());
+    }
+
+    #[test]
     fn what_falls_into_a_grid_comes_from_a_seats_area_or_pile() {
         let with = |upright: bool, drop: serde_json::Value| {
             Manifest::from_value(serde_json::json!({
@@ -539,6 +659,46 @@ mod tests {
         assert!(with(true, serde_json::json!({"b": "discs"})).is_err());
         assert!(with(true, serde_json::json!({"a": "wall"})).is_err());
         assert!(with(true, serde_json::json!({"a": "nowhere"})).is_err());
+    }
+
+    #[test]
+    fn a_grid_to_arrange_is_a_seats_and_flat_and_a_camera_starts_on_the_table() {
+        let on = |focus: serde_json::Value, extra: serde_json::Value| {
+            let mut mat =
+                serde_json::json!({"kind": "grid", "at": [0, 0], "cols": 7, "rows": 6, "cell": 5});
+            mat.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            Manifest::from_value(serde_json::json!({
+                "id": "test", "name": "Test", "version": "0.1.0", "sdk": 0,
+                "seats": [{"id": "a", "name": "A", "color": "#000", "side": 0, "focus": focus}],
+                "assets": {}, "prototypes": {},
+                "zones": {"mat": mat, "hand": {"kind": "hand", "owner": "a"}},
+            }))
+        };
+        let with = |focus: &str, extra| on(focus.into(), extra);
+        let ok = with("mat", serde_json::json!({"arrangedBy": "a"})).unwrap();
+        assert_eq!(ok.seats[0].focus, Some(Focus::Zone("mat".into())));
+        assert!(matches!(&ok.zones["mat"], Zone::Grid(g) if g.arranged_by.as_deref() == Some("a")));
+        assert!(with("mat", serde_json::json!({"arrangedBy": "b"})).is_err());
+        assert!(
+            with(
+                "mat",
+                serde_json::json!({"arrangedBy": "a", "shape": "hex"})
+            )
+            .is_err()
+        );
+        assert!(with("mat", serde_json::json!({"arrangedBy": "a", "capacity": 2})).is_err());
+        assert!(with("hand", serde_json::json!({})).is_err());
+        assert!(with("nowhere", serde_json::json!({})).is_err());
+        let part = |size| {
+            on(
+                serde_json::json!({"at": [0, 1], "size": size}),
+                serde_json::json!({}),
+            )
+        };
+        assert!(part([20.5, 18.0]).is_ok());
+        assert!(part([20.5, 0.0]).is_err());
     }
 
     #[test]

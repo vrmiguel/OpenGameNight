@@ -34,6 +34,8 @@ pub enum TableError {
     NotADie(ObjectId),
     #[error("{0} is still rolling")]
     Rolling(ObjectId),
+    #[error("{die} has no face {value}")]
+    NoFace { die: ObjectId, value: u32 },
 }
 
 type Result<T> = std::result::Result<T, TableError>;
@@ -77,6 +79,7 @@ struct Obj {
     state: Option<String>,
     face_up: bool,
     value: Option<u32>,
+    text: Option<String>,
     place: Place,
 }
 
@@ -88,7 +91,7 @@ pub struct Throw {
 }
 
 /// One object as a reader sees it. When its face is hidden from the reader,
-/// `proto`, `state` and `value` are `None`; position and owner are always public.
+/// `proto`, `state`, `value` and `text` are `None`; position and owner are always public.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ObjectView {
@@ -98,6 +101,8 @@ pub struct ObjectView {
     pub state: Option<String>,
     pub face_up: bool,
     pub value: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
     pub location: Location,
 }
 
@@ -156,6 +161,9 @@ pub struct SpawnOptions {
     pub state: Option<String>,
     #[serde(default)]
     pub face_up: Option<bool>,
+    /// Written on its face.
+    #[serde(default)]
+    pub text: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -310,7 +318,7 @@ impl Table {
         if !o.face_up {
             return false;
         }
-        let Place::List { zone } = &o.place else {
+        let (Place::List { zone } | Place::Cell { zone, .. }) = &o.place else {
             return true;
         };
         let seat = match viewer {
@@ -324,11 +332,15 @@ impl Table {
                     HandVisibility::Others => seat != Some(h.owner.as_str()),
                 };
             }
-            Zone::Pile(p) => p.visibility,
-            Zone::Area(a) => a.visibility,
-            Zone::Grid(_) => Visibility::Public,
+            Zone::Pile(p) => &p.visibility,
+            Zone::Area(a) => &a.visibility,
+            Zone::Grid(g) => &g.visibility,
         };
-        visibility == Visibility::Public || (seat.is_some() && o.owner.as_deref() == seat)
+        match visibility {
+            Visibility::Public => true,
+            Visibility::Owner => seat.is_some() && o.owner.as_deref() == seat,
+            Visibility::Seats(seats) => seat.is_some_and(|s| seats.iter().any(|t| t == s)),
+        }
     }
 
     /// Whether `viewer` can see the object's face.
@@ -463,6 +475,7 @@ impl Table {
             state,
             face_up: opts.face_up.unwrap_or(true),
             value: None,
+            text: opts.text.clone(),
             place: Place::Free([0.0; 3], None),
         };
         self.objs.insert(id, o);
@@ -505,6 +518,20 @@ impl Table {
 
     pub fn set_owner(&mut self, id: ObjectId, owner: Option<&str>) -> Result<ObjectView> {
         self.get_mut(id)?.owner = owner.map(str::to_owned);
+        Ok(self.reader().object(id).expect("exists"))
+    }
+
+    /// Turns a die, by hand as it were, so that it shows `value`.
+    pub fn set_value(&mut self, id: ObjectId, value: u32) -> Result<ObjectView> {
+        self.get(id)?;
+        let sides = self.die_sides(id).ok_or(TableError::NotADie(id))?;
+        if self.in_flight(id) {
+            return Err(TableError::Rolling(id));
+        }
+        if !(1..=sides).contains(&value) {
+            return Err(TableError::NoFace { die: id, value });
+        }
+        self.get_mut(id)?.value = Some(value);
         Ok(self.reader().object(id).expect("exists"))
     }
 
@@ -645,6 +672,7 @@ impl<'a> TableView<'a> {
             state: if hidden { None } else { o.state.clone() },
             face_up: o.face_up,
             value: if hidden { None } else { o.value },
+            text: if hidden { None } else { o.text.clone() },
             location: self.table.location_for(o, &self.viewer),
         }
     }

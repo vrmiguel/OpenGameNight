@@ -94,6 +94,37 @@ test("Four in a Row: four down a column wins, and the host can play again", asyn
   await expect.poll(async () => (await players[1]!.things()).filter((t) => "cell" in t.location).length).toBe(0);
 });
 
+test("Hex: a stone is at hand each turn, one click puts it down, and Blue may swap", async ({ table }) => {
+  const players = await table.sitDown("Hex");
+  const [red, blue] = players as [Player, Player];
+  /** The stones on the board, as this player sees it. */
+  const onBoard = async (p: Player) => (await p.things()).flatMap((t) => ("cell" in t.location ? [{ proto: t.proto, cell: t.location.cell }] : []));
+  /** Clicks the marker on a cell, once the player's stone is at hand and marks it. */
+  const put = async (p: Player, col: number, row: number) => {
+    const marker = async () => (await p.markers()).find((m) => "cell" in m.location && m.location.cell.col === col && m.location.cell.row === row);
+    await expect.poll(marker, { message: `a marker at ${col},${row}` }).toBeTruthy();
+    await p.settle();
+    await p.clickMarker((await marker())!);
+  };
+
+  // c5: two along from a5, which is two half cells in.
+  await put(red, 4, 6);
+  for (const p of players) await expect.poll(() => onBoard(p)).toEqual([{ proto: "red-stone", cell: { col: 4, row: 6 } }]);
+  await expect(red.button(/^Swap/)).toHaveCount(0);
+  await blue.button("Swap: take Red's stone").click();
+  // e3: the same place, seen from Blue's edges.
+  for (const p of players) await expect.poll(() => onBoard(p)).toEqual([{ proto: "blue-stone", cell: { col: 5, row: 8 } }]);
+
+  await put(red, 8, 5);
+  await expect.poll(async () => (await onBoard(blue)).length).toBe(2);
+  await expect(blue.button(/^Swap/)).toHaveCount(0);
+  await put(blue, 8, 6);
+  await expect.poll(async () => (await onBoard(red)).length).toBe(3);
+
+  await red.confirm("Resign", "Yes, resign");
+  await expect(blue.page.getByRole("heading", { name: "You won!" })).toBeVisible();
+});
+
 test("Hexbugs", async ({ table }) => {
   const players = await table.sitDown("Hexbugs");
   await aTurnEach(players, mine);
@@ -167,8 +198,7 @@ test("Four Walls: place, move and build, by dragging and by clicking", async ({ 
   await first.settle();
   await first.page.screenshot({ path: info.outputPath("two.png") });
   // Giving up asks first, and can be done in anyone's turn.
-  await second.button("Resign").click();
-  await second.button("Yes, resign").click();
+  await second.confirm("Resign", "Yes, resign");
   await expect(first.page.locator(".result")).toContainText(/You won!.* resigned\./s);
 });
 
@@ -273,35 +303,50 @@ test("Goofspiel: both bid at once, then the bids show", async ({ table }) => {
     .toBeGreaterThanOrEqual(2);
 });
 
-test("Five Dice: roll with the button, keep a die, roll with R", async ({ table }) => {
+test("Five Dice: roll with the button, keep a die with a click, roll with R, pick a box and score", async ({ table }) => {
   const players = await table.sitDown("Five Dice");
   const mover = await whoseTurn(players);
   await expect(mover.status).toHaveText("Roll the dice");
   await mover.button("Roll").click();
   const landedDice = async (p: Player) => {
-    await expect.poll(async () => (await p.things()).every((d) => !d.rolling && d.value !== null), { timeout: 15_000 }).toBe(true);
+    await expect.poll(async () => (await p.things()).filter((t) => t.proto === "die").every((d) => !d.rolling && d.value !== null), { timeout: 15_000 }).toBe(true);
     await p.settle();
   };
   await landedDice(mover);
-  await expect(mover.status).toHaveText("Keep dice and roll again, or score");
+  await expect(mover.status).toHaveText("Keep dice, or pick a box");
 
-  // Keep one: drag it onto the kept row.
-  const die = inZone(await mover.things(), "tray")[0]!;
-  const { markers } = await mover.firstMovable([die.id]);
-  await mover.page.keyboard.press("Escape");
-  await mover.drag(die.id, markers.find((m) => "zone" in m.location && m.location.zone === "kept")!.at);
+  // They line up. Keep one: a click takes it to its slot, another back, and dragging does too.
+  expect(inZone(await mover.things(), "row").length).toBe(5);
+  const die = inZone(await mover.things(), "row")[0]!;
+  const click = async () => {
+    await mover.settle();
+    await mover.page.mouse.click(...(await mover.pointAt(die.id)));
+  };
+  await click();
+  await expect.poll(async () => inZone(await mover.things(), "kept").length).toBe(1);
+  const slot = (await mover.thing(die.id)).location;
+  await click();
+  await expect.poll(async () => inZone(await mover.things(), "row").length).toBe(5);
+  await mover.dragTo(die.id, slot);
   await expect.poll(async () => ("zone" in (await mover.thing(die.id)).location ? (await mover.thing(die.id)).location : null)).toMatchObject({ zone: "kept" });
   await expect.poll(async () => inZone(await other(players, mover).things(), "kept").length).toBe(1);
 
-  // R over a die in the tray throws the tray's dice; the kept one stays.
+  // R over a die in the tray throws those there; the kept one stays.
   const kept = (await mover.thing(die.id)).value;
-  const loose = inZone(await mover.things(), "tray")[0]!;
+  const loose = inZone(await mover.things(), "row")[0]!;
   await mover.settle();
   await mover.page.mouse.move(...(await mover.pointAt(loose.id)));
   await mover.page.keyboard.press("r");
   await expect(mover.button(/^Roll again \(1 left\)/)).toBeVisible();
   await landedDice(mover);
   expect((await mover.thing(die.id)).value).toBe(kept);
+
+  // A click on a box's name chooses it; the button scores it.
+  await mover.page.getByRole("cell", { name: "Chance" }).click();
+  await expect(mover.status).toHaveText("Any dice: the sum of all five");
+  await mover.button(/^Score /).click();
+  await expect(mover.page.locator(".status.mine")).toHaveCount(0);
+  await expect(other(players, mover).status).toHaveText("Roll the dice");
 });
 
 test("Arcana", async ({ table }) => {
@@ -318,7 +363,7 @@ test("Arcana: alone against three computers, who take their turns", async ({ tab
   const { page } = ana!;
   for (const seat of ["Player 2", "Player 3", "Player 4"]) await ana!.button(`Add computer as ${seat}`).click();
   await page.getByLabel("How well the computer plays").selectOption("hard");
-  await ana!.button("Start the game").click();
+  await begin(ana!);
   await expect(page.locator(".status.mine")).toBeVisible();
 
   const stock = inZone(await ana!.things(), "stock").at(-1)!;

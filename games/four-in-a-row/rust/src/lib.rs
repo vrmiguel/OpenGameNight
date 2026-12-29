@@ -202,6 +202,7 @@ fn text(text: &str, tone: Tone) -> UiNode {
     UiNode::Text {
         text: text.into(),
         tone: Some(tone),
+        short: None,
     }
 }
 
@@ -357,6 +358,7 @@ impl Game for FourInARow {
             id: "rules".into(),
             title: Some("How to play".into()),
             place: PanelPlace::Right,
+            pinned: false,
             body: vec![
                 text(
                     "Take turns dropping a disc into a column. It falls to the lowest empty hole.",

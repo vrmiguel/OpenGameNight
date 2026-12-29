@@ -1,6 +1,7 @@
 // The page `write.ts` takes its pictures of: the room's own table, with a game
 // on it and nothing else.
 
+import "@fontsource-variable/figtree";
 import type { ClientObject, Manifest, Pose } from "../src/lib/protocol";
 import { TableScene } from "../src/three/scene";
 
@@ -33,7 +34,7 @@ Math.random = () => {
 const frame = () => new Promise(requestAnimationFrame);
 
 window.show = async ({ manifest, assets, objects, viewer, poses, camera }) => {
-  const hooks = { hints: async () => [], move: async () => false, flip() {}, roll() {} };
+  const hooks = { hints: async () => [], move: async () => false, shift: async () => false, flip() {}, roll() {} };
   const scene = new TableScene(document.querySelector("#table")!, manifest, assets, hooks);
   scene.setView(objects, viewer, [], poses, false, 0, true);
   scene.pose(camera.position, camera.target);

@@ -9,7 +9,6 @@ mod common;
 use std::collections::BTreeMap;
 use std::fmt::Debug;
 use std::path::Path;
-use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use opentabletop_engine::{
@@ -243,9 +242,14 @@ fn bundle(pack: &str) -> Program {
 type Timings = BTreeMap<&'static str, (u32, Duration)>;
 
 fn play(name: String, replay: Replay, program: &Program) -> Timings {
+    // What's checked is what's played, not how fast: a busy machine isn't a failure.
+    let limits = Limits {
+        bot: Duration::from_secs(10),
+        ..Limits::default()
+    };
     let t = Instant::now();
     let pack = program
-        .start(Limits::default())
+        .start(limits)
         .unwrap_or_else(|e| panic!("{name}: {e}"));
     let load = t.elapsed();
     let rules = pack.rules.map(|r| Box::new(r) as Box<dyn Rules>);
@@ -291,16 +295,8 @@ fn play(name: String, replay: Replay, program: &Program) -> Timings {
     p.timings
 }
 
-/// Hooks are held to their time limits, so the tests here (one of which builds
-/// a pack first) don't compete for the processor.
-fn one_at_a_time() -> MutexGuard<'static, ()> {
-    static TURN: Mutex<()> = Mutex::new(());
-    TURN.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
 #[test]
 fn every_replay_plays_the_same_on_the_engine() {
-    let _turn = one_at_a_time();
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/replays");
     let mut paths: Vec<_> = std::fs::read_dir(dir)
         .unwrap()
@@ -319,7 +315,6 @@ fn every_replay_plays_the_same_on_the_engine() {
 /// The game in Rust is the same game, so its recording is the same one.
 #[test]
 fn four_in_a_row_in_rust_plays_its_replay_the_same() {
-    let _turn = one_at_a_time();
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/replays");
     let (name, replay) = read(&dir.join("four-in-a-row.json"));
     let choices = replay.steps.iter().filter(|s| s.bot.is_some()).count();

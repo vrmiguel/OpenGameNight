@@ -21,7 +21,7 @@ use crate::rules::{
     Pending, Rules, ViewCtx,
 };
 use crate::table::{Table, TableView, Throw, Viewer};
-use crate::ui::{Panel, buttons_in};
+use crate::ui::{Panel, buttons_in, fields_in};
 
 /// Something wrong with the pack or with how the room is driven; never a
 /// player's mistake (those are [`Verdict::Rejected`]).
@@ -124,15 +124,27 @@ pub struct ClientObject {
     /// This viewer's alias for the object.
     pub id: String,
     /// Missing (`null`) when the face is hidden from this viewer; so are `state`
-    /// and `value`.
+    /// and `value`, and there's no `text`.
     pub proto: Option<String>,
     pub owner: Option<String>,
     pub state: Option<String>,
     pub face_up: bool,
     pub value: Option<u32>,
+    /// What's written on it, if anything.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub text: Option<String>,
     /// The SDK's type: a hand shows only its zone to everyone but its owner.
     #[cfg_attr(feature = "ts", ts(type = "Location"))]
     pub location: Location,
+}
+
+/// What a player wrote, as one line with no space to spare.
+fn one_line(text: &str) -> String {
+    // The last is an invisible space that comes along with pasted text.
+    let spare = |c: char| c.is_whitespace() || c.is_control() || c == '\u{feff}';
+    let words: Vec<&str> = text.split(spare).filter(|w| !w.is_empty()).collect();
+    words.join(" ")
 }
 
 pub struct Room {
@@ -254,6 +266,7 @@ impl Room {
                 owner: s.owner.clone(),
                 state: s.state.clone(),
                 face_up: s.face_up,
+                text: s.text.clone(),
             };
             self.game
                 .table
@@ -480,6 +493,32 @@ impl Room {
                     }
                 }
             }
+            Action::Shift { objects, by } => {
+                let mut grid = None;
+                for (i, object) in objects.iter().enumerate() {
+                    let Some(Location::Cell { zone, cell }) = table.location_of(*object) else {
+                        return no("Only things on a grid can be moved together.");
+                    };
+                    if table.is_fixed(*object) {
+                        return no("That can't be picked up.");
+                    }
+                    if objects[..i].contains(object) || grid.get_or_insert(zone.clone()) != &zone {
+                        return no("Only things on one grid can be moved together.");
+                    }
+                    let Some(Zone::Grid(g)) = self.manifest.zones.get(&zone) else {
+                        unreachable!("only grids have cells");
+                    };
+                    if g.arranged_by.as_deref() != Some(seat) {
+                        return no("Those aren't yours to arrange.");
+                    }
+                    if !g.usable(cell.shifted(*by)) {
+                        return no("There's no room for them there.");
+                    }
+                }
+                if grid.is_none() {
+                    return no("Only things on a grid can be moved together.");
+                }
+            }
             Action::Roll { dice } => {
                 if dice.is_empty() || !dice.iter().all(|&d| table.die_sides(d).is_some()) {
                     return no("Only dice can be rolled.");
@@ -495,9 +534,39 @@ impl Room {
                 let panels = self.ui(Some(seat))?;
                 if !buttons_in(&panels)
                     .iter()
-                    .any(|&(id, disabled)| id == button && !disabled)
+                    .any(|b| b.id == button && !b.disabled)
                 {
                     return Ok(Some(format!("There is no \"{button}\" button for you.")));
+                }
+            }
+            Action::Write {
+                field,
+                text,
+                choice,
+            } => {
+                let panels = self.ui(Some(seat))?;
+                let fields = fields_in(&panels);
+                let Some(shown) = fields.iter().find(|f| f.id == field && !f.disabled) else {
+                    return Ok(Some(format!("There is no \"{field}\" field for you.")));
+                };
+                if text.is_empty() {
+                    return no("Write something first.");
+                }
+                if text.chars().count() > shown.max {
+                    return Ok(Some(format!(
+                        "That's too long: {} characters at most.",
+                        shown.max
+                    )));
+                }
+                match (shown.choice, choice) {
+                    (None, None) => {}
+                    (Some(c), Some(choice)) if c.from.contains(choice) => {}
+                    (Some(c), _) => {
+                        return Ok(Some(format!("Choose one of these first: {}.", c.label)));
+                    }
+                    (None, Some(_)) => {
+                        return Ok(Some(format!("There's nothing to choose in \"{field}\".")));
+                    }
                 }
             }
         }
@@ -538,7 +607,10 @@ impl Room {
 
     /// Everything a player action goes through. Object ids are the engine's: the
     /// server maps a client's aliases with [`Room::resolve`] first.
-    pub fn act(&mut self, seat: &str, action: Action) -> Result<Verdict, Error> {
+    pub fn act(&mut self, seat: &str, mut action: Action) -> Result<Verdict, Error> {
+        if let Action::Write { text, .. } = &mut action {
+            *text = one_line(text);
+        }
         if let Some(reason) = self.engine_check(seat, &action)? {
             return Ok(Verdict::Rejected(reason));
         }
@@ -568,6 +640,14 @@ impl Room {
                     Some(Pending::Move { object, to }),
                 )
             }
+            Action::Shift { objects, by } => (
+                Intent::Shift {
+                    seat: seat.clone(),
+                    objects: objects.clone(),
+                    by,
+                },
+                Some(Pending::Shift { objects, by }),
+            ),
             Action::Flip { object } => (
                 Intent::Flip {
                     seat: seat.clone(),
@@ -586,6 +666,19 @@ impl Room {
                 Intent::Button {
                     seat: seat.clone(),
                     button,
+                },
+                None,
+            ),
+            Action::Write {
+                field,
+                text,
+                choice,
+            } => (
+                Intent::Write {
+                    seat: seat.clone(),
+                    field,
+                    text,
+                    choice,
                 },
                 None,
             ),
@@ -859,6 +952,7 @@ impl Room {
                     state: o.state,
                     face_up: o.face_up,
                     value: o.value,
+                    text: o.text,
                     location: o.location,
                 }
             })

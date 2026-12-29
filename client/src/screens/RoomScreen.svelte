@@ -1,9 +1,14 @@
 <script lang="ts">
   import { tick } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
+  import { tellDrafts } from "../lib/drafts";
   import type { Room } from "../lib/room.svelte";
+  import { type Covered, sharedFocus } from "../lib/camera";
   import { onlyWords } from "../lib/panels";
+  import { tellSeated } from "../lib/seated";
   import type { Panel } from "../lib/protocol";
+  import Backdrop from "../parts/Backdrop.svelte";
+  import ActButton from "../parts/ActButton.svelte";
   import Fold from "../parts/Fold.svelte";
   import Lobby from "../parts/Lobby.svelte";
   import Logo from "../parts/Logo.svelte";
@@ -26,6 +31,10 @@
   // Not much wider than a table: the panels at its sides stand on it.
   const cramped = new MediaQuery("max-width: 1200px");
 
+  // Room for only so much along the top: buttons with an icon go without words there.
+  // (The same as for `.word`, below.)
+  const tight = new MediaQuery("(max-width: 1250px), (max-height: 520px)");
+
   // What's chosen on the table: a card can be flipped and a die thrown from
   // here. With the rules on, games give buttons of their own for what they allow.
   let choice = $state<Choice | null>(null);
@@ -36,17 +45,56 @@
   }
 
   const view = $derived(room.view);
+  // A seat may have a zone of its own that its player looks at up close.
+  let close = $state(true);
+  const canLookClose = $derived(
+    !!view?.seat && !!room.manifest?.seats.find((s) => s.id === view.seat)?.focus && !sharedFocus(room.manifest),
+  );
   // A game's panels are for playing it: between games the room's card has the say.
   const panels = $derived(room.stage === "lobby" ? [] : (view?.panels ?? []));
-  const place = (where: string) => panels.filter((p) => p.place === where);
-  /** How a side panel folds. What's only there to be read starts folded where it'd cover the table. */
+  const place = (where: string) => panels.filter((p) => p.place === where && !p.pinned);
+  // Always in sight: first at the side, or, on a phone, under the table rather than in the drawer.
+  const pinned = $derived(panels.filter((p) => p.pinned));
+  const topButtons = $derived(place("top").flatMap((p) => p.body.flatMap((node) => (node.kind === "button" ? [node] : []))));
+  /**
+   * How a side panel folds. What's only there to be read starts folded where it'd cover
+   * the table: on a narrow page, or on the left with something pinned on the right.
+   */
   const foldOf = (panel: Panel) => ({
     name: `${room.manifest?.id}/${panel.id}`,
-    startShut: !narrow && cramped.current && onlyWords(panel),
+    startShut: !narrow && (cramped.current || (panel.place === "left" && pinned.length > 0)) && onlyWords(panel),
   });
-  const press = (button: string) => void room.act({ kind: "button", button });
   const seatName = (id: string) => room.manifest?.seats.find((s) => s.id === id)?.name ?? id;
   const seatColor = (id: string) => room.manifest?.seats.find((s) => s.id === id)?.color ?? "#999";
+  tellDrafts(() => room.drafts);
+  tellSeated({
+    get me() {
+      return view?.seat ?? null;
+    },
+    who(seat) {
+      const sitting = room.members.find((m) => m.seat === seat);
+      return {
+        name: sitting?.nickname ?? view?.players[seat] ?? seatName(seat),
+        color: seatColor(seat),
+        away: !!sitting && !sitting.here,
+        computer: !!sitting?.computer,
+        turn: room.stage === "playing" && (view?.active ?? []).includes(seat),
+      };
+    },
+  });
+
+  // What's pinned, and the buttons, are always over the same edges of the table: the
+  // camera keeps clear of them. The drawer, once it's open, is over everything anyway.
+  const flat = new MediaQuery("max-height: 520px");
+  let sheetWidth = $state(0);
+  let dockHeight = $state(0);
+  let bottomHeight = $state(0);
+  let under = $state.raw<Covered | null>(null);
+  $effect(() => {
+    if (!pinned.length) under = null;
+    else if (!narrow) under = { top: 64, right: sheetWidth + 12, bottom: bottomHeight + 12 };
+    else if (!drawerOpen) under = { top: flat.current ? 58 : 92, right: flat.current ? sheetWidth + 8 : 0, bottom: dockHeight };
+  });
 
   /** What the drawer holds, for its handle. */
   const drawerSays = $derived(
@@ -69,20 +117,6 @@
   $effect(() => {
     if (room.stage !== "finished") lobbyOpen = false;
   });
-
-  /** Ending a game for everyone takes two clicks. */
-  let ending = $state(false);
-  let endTimer: ReturnType<typeof setTimeout> | undefined;
-  function endGame() {
-    if (!ending) {
-      ending = true;
-      endTimer = setTimeout(() => (ending = false), 3000);
-      return;
-    }
-    clearTimeout(endTimer);
-    ending = false;
-    void room.endGame();
-  }
 
   // A notice shows for a few seconds.
   let shown = $state<string | null>(null);
@@ -132,9 +166,9 @@
 
 <div class="room" class:dim={showLobby}>
   {#if room.manifest}
-    <TableView {room} onChoice={chose} />
+    <TableView {room} {close} {under} onChoice={chose} />
   {:else}
-    <div class="backdrop felt"></div>
+    <div class="backdrop felt"><Backdrop /></div>
   {/if}
 
   <header class="top">
@@ -153,16 +187,26 @@
     {#if !room.online && !room.ending}<div class="status offline">Reconnecting…</div>{/if}
 
     <div class="actions">
+      {#if canLookClose && room.stage !== "lobby"}
+        {@const says = close ? "Whole table" : "My side"}
+        <button class="btn glass" onclick={() => (close = !close)} title={says} aria-label={says}>
+          <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="10.5" cy="10.5" r="6.5" /><path d="m20 20-4.8-4.8" /><path d="M7.5 10.5h6" />{#if !close}<path d="M10.5 7.5v6" />{/if}
+          </svg>
+          <span class="word">{says}</span>
+        </button>
+      {/if}
       {#if view?.canUndo}
         <button class="btn glass" onclick={() => room.undo()} title="Undo (Ctrl+Z)" aria-label="Undo">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5" /><path d="M4 9h11a5 5 0 0 1 0 10h-3" /></svg>
           <span class="word">Undo</span>
         </button>
       {/if}
+      {#each topButtons as b (b.id)}
+        <ActButton glass small={tight.current} label={b.label} confirm={b.confirm} icon={b.icon} disabled={b.disabled} act={() => void room.act({ kind: "button", button: b.id })} />
+      {/each}
       {#if room.isHost && room.stage === "playing"}
-        <button class="btn glass" class:confirm={ending} onclick={endGame}>
-          {ending ? (narrow ? "Sure?" : "End it for everyone?") : narrow ? "End" : "End game"}
-        </button>
+        <ActButton glass small={narrow} label={narrow ? "End" : "End game"} confirm="End it for everyone?" act={() => void room.endGame()} />
       {:else if room.isHost && room.stage === "finished"}
         <button class="btn glass" onclick={() => room.endGame()}>{narrow ? "Room" : "Back to the room"}</button>
       {:else if room.stage === "finished" && !lobbyOpen}
@@ -186,7 +230,7 @@
   {/snippet}
 
   {#snippet actions()}
-    {#each place("bottom") as panel (panel.id)}<PanelView {panel} {press} />{/each}
+    {#each place("bottom") as panel (panel.id)}<PanelView {panel} act={room.act} />{/each}
     {#if choice && !room.rules && (choice.flip || choice.roll)}
       <div class="chit choice">
         <button class="btn" onclick={() => actOnChoice()}>{choice.roll ? "Roll" : "Flip"}</button>
@@ -196,20 +240,26 @@
 
   {#if room.manifest && !narrow}
     <aside class="left">
-      {#each place("left") as panel (panel.id)}<PanelView {panel} {press} fold={foldOf(panel)} />{/each}
+      {#each place("left") as panel (panel.id)}<PanelView {panel} act={room.act} fold={foldOf(panel)} />{/each}
     </aside>
 
-    <aside class="right">
+    <aside class="right" bind:offsetWidth={sheetWidth}>
+      {#each pinned as panel (panel.id)}<PanelView {panel} act={room.act} sheet="tall" />{/each}
       {#if room.stage !== "lobby"}<Players {room} />{/if}
-      {#each place("right") as panel (panel.id)}<PanelView {panel} {press} fold={foldOf(panel)} />{/each}
+      {#each place("right") as panel (panel.id)}<PanelView {panel} act={room.act} fold={foldOf(panel)} />{/each}
       {@render gameLog()}
     </aside>
 
-    <div class="bottom">{@render actions()}</div>
+    <div class="bottom" class:steady={pinned.length} style:--right="{under?.right ?? 0}px" bind:offsetHeight={bottomHeight}>{@render actions()}</div>
   {:else if room.manifest && room.stage !== "lobby"}
     <!-- On a phone, what goes down the sides is in a drawer, under the actions. -->
-    <div class="dock">
-      <div class="bottom">{@render actions()}</div>
+    <div class="dock" class:pinning={pinned.length} style:--right="{under?.right ?? 0}px" bind:offsetHeight={dockHeight}>
+      <div class="bottom" class:steady={pinned.length}>{@render actions()}</div>
+      {#if pinned.length && !drawerOpen}
+        <div class="pinned" bind:offsetWidth={sheetWidth}>
+          {#each pinned as panel (panel.id)}<PanelView {panel} act={room.act} sheet="tight" />{/each}
+        </div>
+      {/if}
       <section class="drawer paper" class:open={drawerOpen}>
         <button class="handle" onclick={() => (drawerOpen = !drawerOpen)} aria-expanded={drawerOpen}>
           <span class="grip"></span>
@@ -219,7 +269,7 @@
         {#if drawerOpen}
           <div class="drawer-body">
             <Players {room} />
-            {#each [...place("left"), ...place("right")] as panel (panel.id)}<PanelView {panel} {press} fold={foldOf(panel)} />{/each}
+            {#each [...place("left"), ...place("right")] as panel (panel.id)}<PanelView {panel} act={room.act} fold={foldOf(panel)} />{/each}
             {@render gameLog()}
           </div>
         {/if}
@@ -231,7 +281,7 @@
 
     {#if result && room.stage === "finished" && !showLobby}
       <div class="result paper">
-        <div class="medal" style:--seat={result.winners[0] ? seatColor(result.winners[0]) : "#999"}>
+        <div class="medal">
           {result.winners.length ? "★" : "="}
         </div>
         <div>
@@ -239,13 +289,13 @@
           <p class="muted">{result.reason}</p>
         </div>
         {#if room.isHost}
-          <button class="btn primary" onclick={() => room.start()}>Play again</button>
+          <button class="btn primary" onclick={() => (room.lacks ? (lobbyOpen = true) : void room.start())}>Play again</button>
         {/if}
       </div>
     {/if}
 
     {#each place("modal") as panel (panel.id)}
-      <div class="modal"><PanelView {panel} {press} wide /></div>
+      <div class="modal"><PanelView {panel} act={room.act} wide /></div>
     {/each}
   {/if}
 
@@ -280,6 +330,7 @@
     background: var(--felt-deep);
   }
   .backdrop {
+    isolation: isolate;
     position: absolute;
     inset: 0;
   }
@@ -307,54 +358,61 @@
   .title {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
-    padding: 0.3rem 0.4rem 0.3rem 0.35rem;
-    border-radius: 999px;
+    gap: 0.55rem;
+    min-height: 42px;
+    padding: 0 0.55rem 0 0.6rem;
   }
   .title strong {
     font: 700 1.1rem/1 var(--display);
+    font-variation-settings: "SOFT" 0, "opsz" 72;
     letter-spacing: -0.01em;
   }
   .home {
     display: grid;
     place-items: center;
-    width: 36px;
-    height: 36px;
+    width: 32px;
+    height: 32px;
     padding: 0;
     border: 0;
-    border-radius: 50%;
-    background: var(--paper-2);
+    border-radius: var(--corner);
+    background: none;
   }
   .home:hover {
-    background: var(--paper-3);
+    background: var(--paper-2);
   }
   .code {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-    padding: 0.3rem 0.65rem;
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    background: #fff;
+    margin-left: 0.2rem;
+    padding: 0.45rem 0.65rem 0.45rem 0.75rem;
+    border: 0;
+    border-left: 1px solid var(--rule);
+    background: none;
     font: 650 0.82rem/1.2 var(--mono);
     letter-spacing: 0.06em;
     color: var(--ink-2);
   }
   .code:hover {
-    border-color: var(--line-strong);
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 
   .status {
     position: absolute;
     left: 50%;
     transform: translateX(-50%);
-    padding: 0.55rem 1.1rem;
-    border-radius: 999px;
+    padding: 0.57rem 1.1rem;
+    border-radius: var(--corner);
+    outline: 1px solid rgba(255, 255, 255, 0.2);
+    outline-offset: -4px;
     background: rgba(17, 26, 20, 0.78);
     color: #fff;
-    font-weight: 700;
+    font-weight: 650;
     backdrop-filter: blur(8px);
-    box-shadow: var(--lift-small);
+    box-shadow: var(--lift);
+    width: max-content;
     white-space: nowrap;
   }
   .status {
@@ -365,18 +423,18 @@
   .status.mine {
     background: var(--brass);
     color: #2b1d05;
+    outline-color: rgba(43, 29, 5, 0.32);
   }
   .status.offline {
     background: var(--red);
-  }
-  .btn.glass.confirm {
-    --c: var(--red);
-    --edge: var(--red-deep);
   }
   .actions {
     margin-left: auto;
     display: flex;
     gap: 0.5rem;
+  }
+  .actions :global(.btn) {
+    min-height: 42px;
   }
 
   aside {
@@ -385,7 +443,7 @@
     bottom: 0.75rem;
     display: flex;
     flex-direction: column;
-    gap: 0.6rem;
+    gap: 0.5rem;
     width: 290px;
     pointer-events: none;
     /* A long panel scrolls rather than running off the screen. */
@@ -423,7 +481,7 @@
     padding: 0.15rem 0;
   }
   .log li::marker {
-    color: #a79c8c;
+    color: var(--muted);
     font-size: 0.78rem;
   }
 
@@ -436,6 +494,27 @@
     gap: 0.6rem;
   }
 
+  /* Buttons alone need no sheet under them. */
+  .bottom :global(.chit:not(:has(p, table, h3, form, [role="img"]))) {
+    padding: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .bottom :global(.chit:not(:has(p, table, h3, form, [role="img"])) .btn) {
+    min-height: 46px;
+    padding-inline: 1.4em;
+  }
+  .bottom :global(.chit:not(:has(p, table, h3, form, [role="img"])) .btn:not(.primary)) {
+    box-shadow: var(--lift);
+  }
+
+  /* Beside something pinned: under the middle of what's free, and there whether or not it's one's turn. */
+  .bottom.steady {
+    left: calc(50% - var(--right, 0px) / 2);
+    min-height: 68px;
+    align-items: end;
+  }
+
   .result {
     position: absolute;
     top: 4.6rem;
@@ -444,7 +523,7 @@
     display: flex;
     align-items: center;
     gap: 1rem;
-    padding: 0.9rem 1.2rem 0.9rem 0.9rem;
+    padding: 1.1rem 1.35rem;
     animation: pop 0.4s both;
   }
   .result h2 {
@@ -453,16 +532,12 @@
   .medal {
     display: grid;
     place-items: center;
-    width: 48px;
-    height: 48px;
+    width: 42px;
+    height: 42px;
     border-radius: 50%;
     background: var(--brass);
     color: #2b1d05;
-    font-size: 1.5rem;
-    box-shadow:
-      inset 0 0 0 3px var(--brass),
-      inset 0 0 0 5px rgba(255, 255, 255, 0.7),
-      0 0 0 3px var(--seat);
+    font-size: 1.35rem;
   }
 
   .modal,
@@ -487,7 +562,7 @@
     left: 50%;
     transform: translateX(-50%);
     padding: 0.65rem 1.1rem;
-    border-radius: 12px;
+    border-radius: var(--corner);
     background: var(--ink);
     color: #fff;
     font-weight: 600;
@@ -530,19 +605,28 @@
     white-space: nowrap;
     flex: none;
   }
-  .choice {
-    padding: 0.5rem;
-  }
   .choice .btn {
     min-width: 6rem;
   }
 
+  @media (max-width: 1250px), (max-height: 520px) {
+    .word {
+      display: none;
+    }
+  }
   @media (max-width: 900px) {
     aside {
       width: 240px;
     }
     .status {
       top: 3.6rem;
+    }
+  }
+
+  /* The long list of games starts below the bar along the top, not under it. */
+  @media (min-width: 641px) and (min-height: 521px) {
+    .overlay:has(:global(.lobby.wide)) {
+      padding-top: 4.4rem;
     }
   }
 
@@ -556,34 +640,29 @@
     }
     .title {
       min-width: 0;
-      gap: 0.4rem;
+      min-height: 38px;
+      gap: 0.35rem;
     }
     .title .name {
       font-size: 1rem;
     }
-    .home {
-      width: 32px;
-      height: 32px;
-    }
     .code {
-      padding: 0.25rem 0.5rem;
+      margin-left: 0;
+      padding: 0.4rem 0.45rem 0.4rem 0.5rem;
       font-size: 0.74rem;
     }
     .actions {
       flex: none;
       gap: 0.3rem;
     }
-    .actions .btn {
+    .actions :global(.btn) {
+      min-height: 38px;
       padding: 0.5rem 0.7rem;
       font-size: 0.85rem;
-    }
-    .word {
-      display: none;
     }
     .status {
       top: 3.4rem;
       max-width: calc(100% - 1rem);
-      padding: 0.45rem 0.9rem;
       font-size: 0.88rem;
       white-space: normal;
       text-align: center;
@@ -598,7 +677,6 @@
       right: 0.5rem;
       transform: none;
       flex-wrap: wrap;
-      padding: 0.75rem 0.9rem;
     }
     .result h2 {
       font-size: 1.2rem;
@@ -634,14 +712,28 @@
     .dock .bottom > :global(*) {
       pointer-events: auto;
     }
+    .dock .bottom.steady {
+      min-height: 54px;
+    }
+    .pinning .bottom :global(.chit:has(p, table, h3, form, [role="img"])) {
+      padding: 0.35rem 0.5rem;
+    }
+    .pinned {
+      display: grid;
+      gap: 0.4rem;
+      width: calc(100% - 0.8rem);
+    }
     .drawer {
       width: 100%;
-      border-radius: 18px 18px 0 0;
+      border-radius: var(--corner) var(--corner) 0 0;
       padding: 0 0.6rem env(safe-area-inset-bottom);
       display: flex;
       flex-direction: column;
       max-height: 62dvh;
-      box-shadow: 0 -10px 30px -12px rgba(5, 20, 12, 0.6);
+      box-shadow:
+        inset 0 3px 0 var(--paper),
+        inset 0 4px 0 var(--fine),
+        0 -8px 26px -12px rgba(4, 16, 10, 0.6);
     }
     .handle {
       position: relative;
@@ -652,7 +744,7 @@
       padding: 0.95rem 0.4rem 0.75rem;
       border: 0;
       background: none;
-      font-weight: 700;
+      font-weight: 600;
       font-size: 0.9rem;
       color: var(--ink-2);
     }
@@ -682,17 +774,22 @@
     .drawer-body {
       display: flex;
       flex-direction: column;
-      gap: 0.6rem;
       overflow-y: auto;
       padding-bottom: 0.7rem;
     }
     .drawer-body > :global(*) {
       flex: none;
     }
-    /* Inside the drawer the panels are on paper already. */
+    /* Inside the drawer the panels are on paper already: a line between them will do. */
     .drawer-body :global(.chit) {
+      border-top: 1px solid var(--rule);
+      border-radius: 0;
+      background: none;
       box-shadow: none;
-      border: 1px solid var(--line);
+    }
+    .drawer-body :global(.fold h3 button),
+    .drawer-body :global(.fold > .body) {
+      padding-inline: 0.4rem;
     }
     .log {
       max-height: none;
@@ -707,6 +804,19 @@
     .result,
     .notice {
       top: 3.6rem;
+    }
+    /* Its sheet is at the side, over the drawer's handle. */
+    .pinned {
+      position: fixed;
+      top: 3.2rem;
+      right: 0.5rem;
+      width: 19.5rem;
+    }
+    .pinned:not(:has(:global(table + table))) {
+      width: 12rem;
+    }
+    .pinning .bottom {
+      transform: translateX(calc(var(--right) / -2));
     }
   }
 </style>

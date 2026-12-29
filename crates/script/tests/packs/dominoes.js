@@ -25,7 +25,12 @@ var pack = (() => {
   });
 
   // sdk/src/ui.ts
-  var text = (text2, tone) => tone === void 0 ? { kind: "text", text: text2 } : { kind: "text", text: text2, tone };
+  var text = (text2, tone, short) => ({
+    kind: "text",
+    text: text2,
+    ...tone === void 0 ? {} : { tone },
+    ...short === void 0 ? {} : { short }
+  });
   var button = (id, label2, opts = {}) => ({
     kind: "button",
     id,
@@ -64,7 +69,7 @@ var pack = (() => {
   var manifest = defineManifest({
     id: "org.tabletop.dominoes",
     name: "Dominoes",
-    about: "A traditional game: the Draw Game, played with a double-six set.",
+    about: "The ones you used to line up and knock over, now with rules.",
     version: "0.1.0",
     sdk: 0,
     seats: SEATS,

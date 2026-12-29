@@ -1,9 +1,9 @@
-// The table itself, drawn once: its light, the cloth, and the pack's zones on it
-// (cells, points, piles, areas), with each seat's name at its edge. Nothing here
-// moves, except the zone names and the sun, which the scene turns to whoever is looking.
+// The table itself, drawn once: the cloth, and the pack's zones on it (cells,
+// points, piles, areas), with each seat's name at its edge. Nothing here moves,
+// except the zone names, which the scene turns to whoever is looking.
 
 import * as THREE from "three";
-import { type Layout, turn, yawOf } from "../lib/layout";
+import { type Layout, isWedge, turn, wideEnd, yawOf } from "../lib/layout";
 import { felt } from "./cloth";
 import { label } from "./paint";
 
@@ -18,40 +18,19 @@ export interface TableArt {
   dispose(): void;
 }
 
-/** A sun that casts shadows across the whole table, for `shineFrom` to place. The rest of the light comes from the room (`surroundings`). */
-export function light(scene: THREE.Scene, layout: Layout): THREE.DirectionalLight {
-  const sun = new THREE.DirectionalLight("#fff4e0", 2.2);
-  const r = layout.handDistance + 15;
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: r * 4 });
-  sun.shadow.bias = -0.0005;
-  scene.add(sun);
-  return sun;
-}
-
-/**
- * Puts the sun behind the seat at `side`, over its right shoulder: it lights the
- * cards that player holds up. Everyone's own table is drawn for them alone, so
- * it's behind every player at once.
- */
-export function shineFrom(sun: THREE.DirectionalLight, layout: Layout, side: number) {
-  const r = layout.handDistance + 15;
-  const [x, z] = turn([r * 0.4, r * 0.7], side);
-  sun.position.set(x, r * 1.6, z);
-}
-
 /** The cloth, and every zone drawn on it. */
 export function drawTable(scene: THREE.Scene, layout: Layout): TableArt {
   const manifest = layout.manifest;
   const size = layout.edge * 2;
   const cloth = felt(size);
+  // Lit from the side, its fuzz glows more than it does lit from behind the viewer.
+  cloth.sheenColor.set("#2c4a3a");
   const art: TableArt = { labels: [], marks: [], ownCells: [], dispose: () => cloth.dispose() };
   const table = new THREE.Mesh(new THREE.BoxGeometry(size, 2, size), cloth);
   table.position.y = -1;
   table.receiveShadow = true;
   scene.add(table);
-  const rim = new THREE.Mesh(new THREE.BoxGeometry(size + 6, 4, size + 6), new THREE.MeshStandardMaterial({ color: "#4a2e1b", roughness: 0.6 }));
+  const rim = new THREE.Mesh(new THREE.BoxGeometry(size + 6, 4, size + 6), new THREE.MeshStandardMaterial({ color: "#4a2e1b", roughness: 0.8 }));
   rim.position.y = -2.2;
   scene.add(rim);
 
@@ -108,6 +87,7 @@ export function drawTable(scene: THREE.Scene, layout: Layout): TableArt {
   for (const [id, zone] of Object.entries(manifest.zones)) {
     switch (zone.kind) {
       case "grid": {
+        if (zone.unmarked) break;
         if (zone.upright) {
           // The outlines of the cells standing in the wall.
           const points: number[] = [];
@@ -143,7 +123,6 @@ export function drawTable(scene: THREE.Scene, layout: Layout): TableArt {
           faint(points);
           break;
         }
-        const stacking = (zone.capacity ?? 1) > 1 && !zone.share;
         // Squares and points of my own, until the board under them shows its art.
         const cells = new THREE.Group();
         scene.add(cells);
@@ -153,17 +132,14 @@ export function drawTable(scene: THREE.Scene, layout: Layout): TableArt {
           for (let row = 0; row < zone.rows; row++) {
             const usable = zone.mask?.[row]?.[col] !== ".";
             const [x, z] = layout.cellCentre(id, col, row);
-            if (stacking) {
+            if (isWedge(zone)) {
               if (!usable) continue;
-              // A point, from the cell's inner edge outward, as on a
-              // backgammon board: where its checkers stack.
-              const away = row < (zone.rows - 1) / 2 ? 1 : -1;
-              const length = layout.pointLength(id);
+              const foot = (-wideEnd(row) * zone.length) / 2;
               const shape = new THREE.Shape();
               const half = zone.cell * 0.45;
-              shape.moveTo(-half, 0);
-              shape.lineTo(half, 0);
-              shape.lineTo(0, -away * length);
+              shape.moveTo(-half, foot);
+              shape.lineTo(half, foot);
+              shape.lineTo(0, -foot);
               const point = new THREE.Mesh(
                 new THREE.ShapeGeometry(shape),
                 new THREE.MeshStandardMaterial({
@@ -173,7 +149,6 @@ export function drawTable(scene: THREE.Scene, layout: Layout): TableArt {
                 }),
               );
               point.rotation.x = -Math.PI / 2;
-              point.position.z = (-away * zone.cell) / 2;
               point.receiveShadow = true;
               cells.add(place(point, x, z, zone.rotation ?? 0));
             } else if (usable) {
@@ -203,7 +178,9 @@ export function drawTable(scene: THREE.Scene, layout: Layout): TableArt {
     }
   }
   // Each seat's name at its edge, in its colour; seats sharing an edge side by side.
-  for (const seat of manifest.seats) {
+  // With all of them at one edge, it would tell nobody where anyone sits.
+  const around = new Set(manifest.seats.map((s) => s.side)).size > 1 || manifest.seats.length === 1;
+  for (const seat of around ? manifest.seats : []) {
     const beside = manifest.seats.filter((s) => s.side === seat.side);
     const along = (beside.indexOf(seat) - (beside.length - 1) / 2) * 14;
     const [x, z] = turn([along, layout.handDistance + layout.card[1] * 0.75 + 1], seat.side);

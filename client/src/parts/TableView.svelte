@@ -1,14 +1,21 @@
 <script lang="ts">
   // The 3D table, fed by the room's view.
   import { untrack } from "svelte";
+  import type { Covered } from "../lib/camera";
   import type { Room } from "../lib/room.svelte";
   import { type Choice, TableScene } from "../three/scene";
 
   let {
     room,
+    close = true,
+    under = null,
     onChoice = () => {},
   }: {
     room: Room;
+    /** Whether to look closely at the zone the player's seat has for it, or at the whole table. */
+    close?: boolean;
+    /** How many pixels of its edges are under panels that the camera keeps clear of, if any are. */
+    under?: Covered | null;
     /** What's chosen on the table, and how to flip or throw it from outside. */
     onChoice?: (choice: Choice | null, act: () => void) => void;
   } = $props();
@@ -23,6 +30,7 @@
     const made = new TableScene(container, manifest, assets, {
       hints: (object) => room.hints(object),
       move: (object, to, turn) => room.act({ kind: "move", object, to, ...(turn === undefined ? {} : { turn }) }),
+      shift: (objects, by) => room.act({ kind: "shift", objects, by }),
       flip: (object) => void room.act({ kind: "flip", object }),
       roll: (dice) => void room.act({ kind: "roll", dice }),
       chosen: (choice) => onChoice(choice, () => made.actOnChosen()),
@@ -37,6 +45,9 @@
       scene = null;
     };
   });
+
+  $effect(() => scene?.lookClose(close));
+  $effect(() => scene?.keepClear(under));
 
   $effect(() => {
     const view = room.view;

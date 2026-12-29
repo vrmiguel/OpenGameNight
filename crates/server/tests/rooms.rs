@@ -9,6 +9,7 @@ use opentabletop_protocol::{
     ClientAction, ClientMessage, JoinError, Location, Refusal, ServerMessage, Stage, close,
 };
 use opentabletop_server::{ASSETS_PATH, Packs, PacksError, Settings};
+use std::collections::HashMap;
 use std::time::Duration;
 
 fn cell(col: i32, row: i32) -> Location {
@@ -29,7 +30,7 @@ async fn the_server_lists_its_packs() {
         .iter()
         .map(|p| p["id"].as_str().unwrap())
         .collect();
-    assert_eq!(ids.len(), 13);
+    assert_eq!(ids.len(), 15);
     assert!(ids.contains(&"org.tabletop.fireworks"), "{ids:?}");
     assert!(ids.contains(&"org.tabletop.arcana"), "{ids:?}");
     assert!(ids.contains(&"org.tabletop.goofspiel"), "{ids:?}");
@@ -255,60 +256,45 @@ async fn dice_land_on_their_own_and_moves_can_be_taken_back() {
         (ben, ana)
     };
     assert_eq!(player.press("roll").await, Ok(()));
-    // The dice are in the air for everyone, on the same paths, then land.
+    // Each player's die is in the air for everyone, a throw of its own, then lands.
     let rolling = |c: &Client| c.game.as_ref().unwrap().rolling.clone().unwrap_or_default();
-    player.until(|c| !rolling(c).is_empty()).await;
-    let throw = rolling(player)[0].clone();
-    assert_eq!(throw.dice.len(), 2);
-    assert_eq!(throw.paths.len(), 2);
-    assert!(
-        throw
-            .paths
-            .iter()
-            .all(|p| p.len() > 5 && p.len() == throw.paths[0].len())
-    );
-    // A tied opening roll is thrown again as it lands: follow it to the last.
-    let mut throw = throw;
-    loop {
-        let start = throw.start;
-        player
-            .until(|c| rolling(c).first().is_none_or(|t| t.start != start))
-            .await;
-        match rolling(player).first() {
-            Some(again) => throw = again.clone(),
-            None => break,
-        }
+    player.until(|c| rolling(c).len() == 2).await;
+    for throw in rolling(player) {
+        assert_eq!((throw.dice.len(), throw.paths.len()), (1, 1));
+        assert!(throw.paths[0].len() > 5);
     }
-    let dice: Vec<(String, u32)> = player
-        .objects()
-        .iter()
-        .filter_map(|o| Some((o.id.clone(), o.value?)))
-        .collect();
+    // Where each die's last path ended. A tied opening roll is thrown again as it
+    // lands: follow it to the last.
+    let mut landed = HashMap::new();
+    loop {
+        let throws = rolling(player);
+        if throws.is_empty() {
+            break;
+        }
+        for throw in &throws {
+            landed.insert(throw.dice[0].clone(), *throw.paths[0].last().unwrap());
+        }
+        let now: Vec<_> = throws.iter().map(|t| t.start).collect();
+        player
+            .until(|c| rolling(c).iter().map(|t| t.start).ne(now.iter().copied()))
+            .await;
+    }
+    // Each shows the value it landed on, in the row of whoever starts.
+    let starter = player.game.as_ref().unwrap().active[0].clone();
+    let row = format!("row-{starter}");
+    let dice: Vec<_> = player.in_zone(&row).into_iter().cloned().collect();
     assert_eq!(dice.len(), 2, "{dice:?}");
-    // Each lies where its path ended, showing its value.
-    let poses = player
-        .game
-        .as_ref()
-        .unwrap()
-        .poses
-        .clone()
-        .unwrap_or_default();
-    for (id, value) in &dice {
-        let i = throw.dice.iter().position(|d| d == id).unwrap();
-        assert_eq!(poses.get(id), throw.paths[i].last(), "{id}");
-        assert_eq!(d6_face(&poses[id]), *value, "{id}");
+    for die in &dice {
+        assert_eq!(Some(d6_face(&landed[&die.id])), die.value, "{}", die.id);
     }
     other
-        .until(|c| {
-            rolling(c).is_empty()
-                && c.game
-                    .as_ref()
-                    .unwrap()
-                    .poses
-                    .as_ref()
-                    .is_some_and(|p| p.len() == 2)
-        })
+        .until(|c| rolling(c).is_empty() && c.in_zone(&row).len() == 2)
         .await;
+    let player = if player.game.as_ref().unwrap().seat.as_deref() == Some(&starter) {
+        player
+    } else {
+        other
+    };
 
     // Some checker can move: move it, and take that back.
     let mut moved = None;
@@ -533,39 +519,71 @@ async fn a_finished_match_can_be_played_again_with_other_players() {
 
 #[tokio::test]
 async fn dice_lie_where_they_land_until_they_move() {
+    let rules = r#"{
+      setup(ctx) { ctx.setActive(["c"]); return {}; },
+      handle(intent, { table }) {
+        if (intent.kind === "button") table.roll(table.objects({ zone: "tray" }).map((d) => d.id));
+      },
+      hints: () => [{ zone: "right" }],
+      ui: () => [{ id: "p", place: "bottom", body: [{ kind: "button", id: "roll", label: "Roll" }] }],
+      bot: () => null,
+    }"#;
+    let (_server, mut ana) = with_computers(rules, 5, &["a"]).await;
+    assert_eq!(ana.start().await, Ok(()));
+    ana.until(|c| c.game.is_some()).await;
+    let poses = |c: &Client| c.game.as_ref().unwrap().poses.clone().unwrap_or_default();
+    let rolling = |c: &Client| c.game.as_ref().unwrap().rolling.clone().unwrap_or_default();
+    assert!(poses(&ana).is_empty(), "nothing has been thrown yet");
+
+    assert_eq!(ana.press("roll").await, Ok(()));
+    ana.until(|c| rolling(c).is_empty() && poses(c).len() == 2)
+        .await;
+    for die in ana.in_zone("tray") {
+        assert_eq!(d6_face(&poses(&ana)[&die.id]), die.value.unwrap());
+    }
+
+    // Kept: no longer where it landed.
+    let kept = ana.in_zone("tray")[0].id.clone();
+    let to = Location::Zone {
+        zone: "right".into(),
+    };
+    assert_eq!(ana.drag(&kept, to).await, Ok(()));
+    ana.until(|c| poses(c).len() == 1).await;
+    assert!(!poses(&ana).contains_key(&kept));
+
+    // The next throw bounces off nothing kept, and lands the other.
+    assert_eq!(ana.press("roll").await, Ok(()));
+    ana.until(|c| !rolling(c).is_empty()).await;
+    assert_eq!(rolling(&ana)[0].dice.len(), 1);
+    assert!(poses(&ana).is_empty(), "thrown dice aren't lying anywhere");
+    ana.until(|c| rolling(c).is_empty() && poses(c).len() == 1)
+        .await;
+    assert!(!poses(&ana).contains_key(&kept));
+}
+
+#[tokio::test]
+async fn dice_a_game_lines_up_once_they_land_lie_there_instead() {
     let server = TestServer::start().await;
     let mut room = server
         .playing("org.tabletop.five-dice", &[("Ana", "p1")])
         .await;
     let ana = &mut room[0];
-    let poses = |c: &Client| c.game.as_ref().unwrap().poses.clone().unwrap_or_default();
-    let rolling = |c: &Client| c.game.as_ref().unwrap().rolling.clone().unwrap_or_default();
-    assert!(poses(ana).is_empty(), "nothing has been thrown yet");
-
     assert_eq!(ana.press("roll").await, Ok(()));
-    ana.until(|c| rolling(c).is_empty() && poses(c).len() == 5)
-        .await;
-    for object in ana.objects() {
-        assert_eq!(d6_face(&poses(ana)[&object.id]), object.value.unwrap());
-    }
-
-    // Kept: no longer where it landed.
-    let kept = ana.objects()[0].id.clone();
-    let to = Location::Zone {
-        zone: "kept".into(),
-    };
-    assert_eq!(ana.drag(&kept, to).await, Ok(()));
-    ana.until(|c| poses(c).len() == 4).await;
-    assert!(!poses(ana).contains_key(&kept));
-
-    // The next throw bounces off nothing kept, and lands the other four.
-    assert_eq!(ana.press("roll").await, Ok(()));
-    ana.until(|c| !rolling(c).is_empty()).await;
-    assert_eq!(rolling(ana)[0].dice.len(), 4);
-    assert!(poses(ana).is_empty(), "thrown dice aren't lying anywhere");
-    ana.until(|c| rolling(c).is_empty() && poses(c).len() == 4)
-        .await;
-    assert!(!poses(ana).contains_key(&kept));
+    ana.until(|c| {
+        let game = c.game.as_ref().unwrap();
+        game.rolling.as_ref().is_none_or(Vec::is_empty)
+            && c.objects().iter().filter(|o| o.value.is_some()).count() == 5
+    })
+    .await;
+    assert!(
+        ana.game
+            .as_ref()
+            .unwrap()
+            .poses
+            .clone()
+            .unwrap_or_default()
+            .is_empty()
+    );
 }
 
 #[tokio::test]
@@ -682,9 +700,12 @@ async fn a_packs_assets_are_served_under_their_content() {
             .unwrap();
         assert_eq!(response.status(), 404, "{path}");
     }
-    // A pack has only its own: here, no more than a cover.
+    // A pack has only its own.
     let dice = &server.room("org.tabletop.five-dice", &["Ana"]).await[0];
-    assert_eq!(dice.assets.keys().collect::<Vec<_>>(), ["cover"]);
+    assert_eq!(
+        dice.assets.keys().collect::<Vec<_>>(),
+        ["cover", "felt", "tray"]
+    );
 }
 
 /// A pack whose one asset is at `path`.
@@ -923,11 +944,16 @@ async fn a_room_with_only_computers_left_closes_and_never_makes_one_the_host() {
         computers.map(|m| m.nickname.clone()).collect()
     };
     assert_eq!(names(&room[0]), ["Computer", "Computer 2"]);
-    // Both sides computers, everyone else watching.
+    // Someone has to play: two computers don't on their own, not even for another game.
+    assert_eq!(room[0].start().await, Err(Refusal::NotEnoughPlayers));
+    assert_eq!(room[0].set_computer("red", false).await, Ok(()));
+    assert_eq!(room[0].sit(Some("red")).await, Ok(()));
     assert_eq!(room[0].start().await, Ok(()));
-    room[1]
-        .until(|c| c.stage == Some(Stage::Finished) && c.game.is_some())
-        .await;
+    assert_eq!(room[0].end_game().await, Ok(()));
+    assert_eq!(room[0].sit(None).await, Ok(()));
+    assert_eq!(room[0].set_computer("red", true).await, Ok(()));
+    assert_eq!(room[0].start().await, Err(Refusal::NotEnoughPlayers));
+
     room[0].send(&ClientMessage::Leave).await;
     let ben = room[1].joined.you;
     room[1].until(|c| c.host == ben).await;
@@ -937,11 +963,15 @@ async fn a_room_with_only_computers_left_closes_and_never_makes_one_the_host() {
     assert_eq!(server.peek(&code).await.0, 404);
 }
 
-/// A pack for two with two tokens on the left, two in A's hand, a die, and these rules.
+/// A pack for two or three with two tokens on the left, two in A's hand, two dice, and these rules.
 fn small_pack(rules: &str) -> String {
     let manifest = r##"{
-      id: "org.tabletop.small", name: "Small", version: "0.0.0", sdk: 0,
-      seats: [{ id: "a", name: "A", color: "#f00", side: 0 }, { id: "b", name: "B", color: "#00f", side: 180 }],
+      id: "org.tabletop.small", name: "Small", version: "0.0.0", sdk: 0, minPlayers: 2,
+      seats: [
+        { id: "a", name: "A", color: "#f00", side: 0 },
+        { id: "b", name: "B", color: "#00f", side: 180 },
+        { id: "c", name: "C", color: "#0f0", side: 90 },
+      ],
       assets: {},
       prototypes: {
         token: { appearance: { shape: "token", diameter: 2, height: 0.5 } },
@@ -959,13 +989,26 @@ fn small_pack(rules: &str) -> String {
         { proto: "token", at: { zone: "hand" } },
         { proto: "token", at: { zone: "hand" } },
         { proto: "die", at: { zone: "tray" } },
+        { proto: "die", at: { zone: "tray" } },
       ],
     }"##;
     format!("var pack = {{ default: {{ manifest: {manifest}, rules: {rules} }} }};")
 }
 
-/// A room for a small pack with these rules, with Ana the host and computers in
-/// these seats. They wait this long before they move.
+#[tokio::test]
+async fn a_seat_that_is_needed_has_to_be_taken() {
+    let pack = small_pack("undefined").replace("side: 90", "side: 90, needed: true");
+    let server = TestServer::with(settings(), &[("small", pack)]).await;
+    let mut room = server.room("org.tabletop.small", &["Ana", "Ben"]).await;
+    assert_eq!(room[0].sit(Some("a")).await, Ok(()));
+    assert_eq!(room[1].sit(Some("b")).await, Ok(()));
+    assert_eq!(room[0].start().await, Err(Refusal::NotEnoughPlayers));
+    assert_eq!(room[1].sit(Some("c")).await, Ok(()));
+    assert_eq!(room[0].start().await, Ok(()));
+}
+
+/// A room for a small pack with these rules, with Ana the host, in seat C, and
+/// computers in these seats. They wait this long before they move.
 async fn with_computers(rules: &str, wait_ms: u64, seats: &[&str]) -> (TestServer, Client) {
     let settings = Settings {
         computers_wait: Duration::from_millis(wait_ms),
@@ -976,6 +1019,7 @@ async fn with_computers(rules: &str, wait_ms: u64, seats: &[&str]) -> (TestServe
     for seat in seats {
         assert_eq!(ana.set_computer(seat, true).await, Ok(()));
     }
+    assert_eq!(ana.sit(Some("c")).await, Ok(()));
     (server, ana)
 }
 
@@ -1035,6 +1079,55 @@ async fn a_computer_that_fails_never_fiddles_with_its_pieces_forever() {
     tokio::time::sleep(Duration::from_millis(200)).await;
     ana.ask(|id| ClientMessage::Ping { id }).await;
     assert_eq!(ana.updates.len(), 1, "nothing moved");
+}
+
+#[tokio::test]
+async fn a_computer_that_fails_presses_a_button_when_nothing_can_be_moved() {
+    // Choosing takes a button: there are no hints, and no move is allowed.
+    let rules = r#"{
+      setup(ctx) { ctx.setActive(["a"]); return {}; },
+      handle(intent, ctx) {
+        if (intent.kind !== "button") ctx.reject("Choose first.");
+        if (intent.button === "stuck") ctx.reject("Not that one.");
+        ctx.log(intent.seat + " presses " + intent.button);
+        if (intent.button === "resign") return ctx.end({ winners: [], reason: "Resigned." });
+        ctx.setActive(intent.seat === "a" ? ["b"] : ["a"]);
+      },
+      ui: () => [{ id: "p", place: "bottom", body: [
+        { kind: "button", id: "resign", label: "Resign", confirm: "Yes, resign" },
+        { kind: "button", id: "off", label: "Off", disabled: true },
+        { kind: "button", id: "stuck", label: "Stuck" },
+        { kind: "row", children: [{ kind: "button", id: "go", label: "Go" }] },
+      ] }],
+      bot() { throw new Error("broken"); },
+    }"#;
+    let (_server, mut ana) = with_computers(rules, 5, &["a", "b"]).await;
+    assert_eq!(ana.start().await, Ok(()));
+    ana.until(|c| c.log.len() >= 20).await;
+    for (i, line) in ana.log.iter().enumerate() {
+        assert_eq!(line, ["a presses go", "b presses go"][i % 2]);
+    }
+}
+
+#[tokio::test]
+async fn a_computer_that_can_do_nothing_at_all_tries_again_less_and_less_often() {
+    // Nothing on the table changes while it fails, and it has no hints or buttons
+    // to fall back on. It says how often it was asked once it does move.
+    let rules = r#"((asked) => ({
+      setup(ctx) { ctx.setActive(["a"]); return {}; },
+      handle(intent, ctx) { ctx.log("asked " + asked); ctx.setActive(["c"]); },
+      bot(seat, ctx) {
+        if (++asked < 5) throw new Error("not yet");
+        return { kind: "move", object: ctx.table.objects({ zone: "left" })[0].id, to: { zone: "right" } };
+      },
+    }))(0)"#;
+    let (_server, mut ana) = with_computers(rules, 20, &["a"]).await;
+    let started = std::time::Instant::now();
+    assert_eq!(ana.start().await, Ok(()));
+    ana.until(|c| !c.log.is_empty()).await;
+    assert_eq!(ana.log, ["asked 5"]);
+    // 20 ms before the first go, then 20, 40, 80 and 160 between them.
+    assert!(started.elapsed() >= Duration::from_millis(320));
 }
 
 #[tokio::test]
@@ -1208,6 +1301,7 @@ async fn computers_and_seats_nobody_holds_swap_too_when_time_ends_a_game() {
     let (server, mut ana) = with_computers(rules, 20, &["b"]).await;
     let ben = server.join(&ana.joined.code, "Ben").await.unwrap();
     let mut ben = Client::connect(&server, ben).await;
+    assert_eq!(ana.sit(None).await, Ok(()));
     assert_eq!(ben.sit(Some("a")).await, Ok(()));
     assert_eq!(ana.start().await, Ok(()));
     // Ben goes; his seat goes on without him, and Ana takes it where it is.
