@@ -4,119 +4,63 @@
 mod think;
 
 use opentabletop_sdk::{
-    Action, BotCtx, Cell, Filter, Game, GameResult, HandleCtx, Intent, Location, ObjectId, Panel,
-    PanelPlace, Rejection, SeenTable, SetupCtx, SpawnOptions, Tone, UiNode, Value, ViewCtx,
+    Action, BotCtx, Cell, Filter, Game, GameResult, HandleCtx, Intent, Location, Name, ObjectId,
+    Panel, PanelPlace, Rejection, SetupCtx, SpawnOptions, Tone, UiNode, Value, ViewCtx,
     export_game, json,
 };
 use serde::{Deserialize, Serialize};
-use think::{COLS, Hole, Holes, ROWS};
+use think::{COLS, Hole, Holes, Level, ROWS};
 
 const CELL: usize = 5;
 /// Discs each player has: enough to fill half the frame.
 const DISCS: usize = COLS * ROWS / 2;
 const ABOUT: &str = "Plays like Connect Four, a game by Howard Wexler and Ned Strongin.";
 
-fn disc(color: &str, image: &str, win: &str) -> Value {
-    json!({
-        "appearance": { "shape": "token", "diameter": 4.4, "height": 0.9, "color": color, "image": image },
-        // Lit up when the disc is part of the winning line.
-        "states": { "disc": {}, "won": { "image": win } },
-        "physics": false,
-    })
-}
+// ---------------------------------------------------------------- names
 
-fn image(path: &str) -> Value {
-    json!({ "kind": "image", "path": path })
-}
-
-fn manifest() -> Value {
-    json!({
-        "id": "org.tabletop.four-in-a-row",
-        "name": "Four in a Row",
-        "about": ABOUT,
-        "version": "0.1.0",
-        "sdk": 0,
-        // Both players sit in front of the frame.
-        "seats": [
-            { "id": "red", "name": "Red", "color": "#d23a32", "side": 0 },
-            { "id": "yellow", "name": "Yellow", "color": "#e8b923", "side": 0 },
-        ],
-        "assets": {
-            "cover": image("cover.webp"),
-            "frame": image("frame.svg"),
-            "red": image("red.svg"),
-            "red-won": image("red-won.svg"),
-            "yellow": image("yellow.svg"),
-            "yellow-won": image("yellow-won.svg"),
-        },
-        "prototypes": {
-            "frame": {
-                // Standing, with a 2 cm border round the holes; thick enough to hold a disc.
-                "appearance": {
-                    "shape": "board",
-                    "size": [COLS * CELL + 4, ROWS * CELL + 4],
-                    "thickness": 1.4,
-                    "image": "frame",
-                    "color": "#2456b0",
-                    "upright": true,
-                },
-                "fixed": true,
-            },
-            "red-disc": disc("#d23a32", "red", "red-won"),
-            "yellow-disc": disc("#f0c23a", "yellow", "yellow-won"),
-        },
-        "zones": {
-            // The holes of the frame, row 0 at the bottom, above its 2 cm border.
-            "frame": {
-                "kind": "grid",
-                "upright": true,
-                "elevation": 2,
-                "at": [0, -4],
-                "cols": COLS,
-                "rows": ROWS,
-                "cell": CELL,
-                // On your turn, point at a column and click: your next disc falls in.
-                "drop": { "red": "red-discs", "yellow": "yellow-discs" },
-            },
-            // In front of the frame, where both players can reach them.
-            "red-discs": { "kind": "area", "at": [-10.5, 12], "size": [18, 12] },
-            "yellow-discs": { "kind": "area", "at": [10.5, 12], "size": [18, 12] },
-        },
-        "objects": [{ "proto": "frame", "at": { "free": [0, 0, -4] } }],
-        "options": {
-            "level": {
-                "label": "How well the computer plays",
-                "choices": ["easy", "medium", "hard"],
-                "default": "medium",
-            },
-        },
-    })
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[derive(Clone, Copy, PartialEq, Eq, Name)]
 enum Seat {
     Red,
     Yellow,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Name)]
+enum Grid {
+    Frame,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Name)]
+enum Area {
+    RedDiscs,
+    YellowDiscs,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Name)]
+enum Proto {
+    Frame,
+    RedDisc,
+    YellowDisc,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Name)]
+enum Look {
+    Disc,
+    Won,
+}
+
+#[derive(Deserialize)]
+struct Options {
+    level: Level,
+}
+
+#[derive(Serialize, Deserialize)]
+struct State {
+    turn: Seat,
+}
+
+type SeenTable = opentabletop_sdk::SeenTable<FourInARow>;
+
 impl Seat {
-    /// The manifest's id for it.
-    fn id(self) -> &'static str {
-        match self {
-            Seat::Red => "red",
-            Seat::Yellow => "yellow",
-        }
-    }
-
-    fn from_id(id: &str) -> Seat {
-        match id {
-            "red" => Seat::Red,
-            "yellow" => Seat::Yellow,
-            _ => panic!("there's no seat {id:?}"),
-        }
-    }
-
     fn name(self) -> &'static str {
         match self {
             Seat::Red => "Red",
@@ -131,25 +75,35 @@ impl Seat {
         }
     }
 
-    fn disc(self) -> &'static str {
+    fn disc(self) -> Proto {
         match self {
-            Seat::Red => "red-disc",
-            Seat::Yellow => "yellow-disc",
+            Seat::Red => Proto::RedDisc,
+            Seat::Yellow => Proto::YellowDisc,
         }
     }
 
-    fn supply(self) -> &'static str {
+    fn supply(self) -> Area {
         match self {
-            Seat::Red => "red-discs",
-            Seat::Yellow => "yellow-discs",
+            Seat::Red => Area::RedDiscs,
+            Seat::Yellow => Area::YellowDiscs,
         }
     }
 }
 
-#[derive(Serialize, Deserialize)]
-struct State {
-    turn: Seat,
+fn disc(color: &str, image: &str, win: &str) -> Value {
+    json!({
+        "appearance": { "shape": "token", "diameter": 4.4, "height": 0.9, "color": color, "image": image },
+        // Lit up when the disc is part of the winning line.
+        "states": { (Look::Disc.id()): {}, (Look::Won.id()): { "image": win } },
+        "physics": false,
+    })
 }
+
+fn image(path: &str) -> Value {
+    json!({ "kind": "image", "path": path })
+}
+
+// ---------------------------------------------------------------- the frame
 
 fn cell(col: usize, row: usize) -> Cell {
     Cell::new(col as i32, row as i32)
@@ -159,13 +113,8 @@ fn cell(col: usize, row: usize) -> Cell {
 type Discs = [[Option<Seat>; ROWS]; COLS];
 
 fn discs(table: &SeenTable) -> Discs {
-    let frame = table.grid("frame");
-    std::array::from_fn(|col| {
-        std::array::from_fn(|row| {
-            let owner = frame.top(cell(col, row))?.owner?;
-            Some(Seat::from_id(&owner))
-        })
-    })
+    let frame = table.grid(Grid::Frame);
+    std::array::from_fn(|col| std::array::from_fn(|row| frame.top(cell(col, row))?.owner))
 }
 
 /// Where a disc dropped into `col` comes to rest, or `None` if the column is full.
@@ -213,30 +162,113 @@ struct FourInARow;
 export_game!(FourInARow);
 
 impl Game for FourInARow {
+    type Seat = Seat;
+    type Grid = Grid;
+    type Area = Area;
+    type Proto = Proto;
+    type Look = Look;
+    type Options = Options;
     type State = State;
     const COMPUTERS: bool = true;
 
     fn manifest() -> Value {
-        manifest()
+        json!({
+            "id": "org.tabletop.four-in-a-row",
+            "name": "Four in a Row",
+            "about": ABOUT,
+            "version": "0.1.0",
+            "sdk": 0,
+            "assets": {
+                "cover": image("cover.webp"),
+                "frame": image("frame.svg"),
+                "red": image("red.svg"),
+                "red-won": image("red-won.svg"),
+                "yellow": image("yellow.svg"),
+                "yellow-won": image("yellow-won.svg"),
+            },
+            "objects": [{ "proto": Proto::Frame, "at": { "free": [0, 0, -4] } }],
+            "options": {
+                "level": {
+                    "label": "How well the computer plays",
+                    "choices": Level::ALL,
+                    "default": Level::Medium,
+                },
+            },
+        })
     }
 
-    fn setup(ctx: &SetupCtx) -> State {
-        for seat in [Seat::Red, Seat::Yellow] {
+    fn seat(seat: Seat) -> Value {
+        let color = match seat {
+            Seat::Red => "#d23a32",
+            Seat::Yellow => "#e8b923",
+        };
+        // Both players sit in front of the frame.
+        json!({ "name": seat.name(), "color": color, "side": 0 })
+    }
+
+    fn grid(grid: Grid) -> Value {
+        match grid {
+            // The holes of the frame, row 0 at the bottom, above its 2 cm border.
+            Grid::Frame => json!({
+                "upright": true,
+                "elevation": 2,
+                "at": [0, -4],
+                "cols": COLS,
+                "rows": ROWS,
+                "cell": CELL,
+                // On your turn, point at a column and click: your next disc falls in.
+                "drop": {
+                    (Seat::Red.id()): Seat::Red.supply(),
+                    (Seat::Yellow.id()): Seat::Yellow.supply(),
+                },
+            }),
+        }
+    }
+
+    fn area(area: Area) -> Value {
+        // In front of the frame, where both players can reach them.
+        match area {
+            Area::RedDiscs => json!({ "at": [-10.5, 12], "size": [18, 12] }),
+            Area::YellowDiscs => json!({ "at": [10.5, 12], "size": [18, 12] }),
+        }
+    }
+
+    fn prototype(proto: Proto) -> Value {
+        match proto {
+            Proto::Frame => json!({
+                // Standing, with a 2 cm border round the holes; thick enough to hold a disc.
+                "appearance": {
+                    "shape": "board",
+                    "size": [COLS * CELL + 4, ROWS * CELL + 4],
+                    "thickness": 1.4,
+                    "image": "frame",
+                    "color": "#2456b0",
+                    "upright": true,
+                },
+                "fixed": true,
+            }),
+            Proto::RedDisc => disc("#d23a32", "red", "red-won"),
+            Proto::YellowDisc => disc("#f0c23a", "yellow", "yellow-won"),
+        }
+    }
+
+    fn setup(ctx: &SetupCtx<Self>) -> State {
+        for &seat in Seat::ALL {
+            let supply = Location::area(seat.supply());
+            let options = SpawnOptions {
+                owner: Some(seat),
+                state: Some(Look::Disc),
+                ..Default::default()
+            };
             for _ in 0..DISCS {
-                let options = SpawnOptions {
-                    owner: Some(seat.id().into()),
-                    state: Some("disc".into()),
-                    ..Default::default()
-                };
-                ctx.table
-                    .spawn(seat.disc(), &Location::zone_of(seat.supply()), &options);
+                ctx.table.spawn(seat.disc(), supply, &options);
             }
         }
-        ctx.set_active(&["red"]);
+        ctx.set_active(&[Seat::Red]);
         State { turn: Seat::Red }
     }
 
-    fn handle(intent: &Intent, ctx: &mut HandleCtx<State>) -> Result<(), Rejection> {
+    fn handle(intent: &Intent<Self>, ctx: &mut HandleCtx<Self>) -> Result<(), Rejection> {
         let Intent::Move {
             seat: mover,
             object,
@@ -247,14 +279,14 @@ impl Game for FourInARow {
             return ctx.reject("Drop your discs into the frame.");
         };
         let seat = ctx.state.turn;
-        if mover != seat.id() {
+        if *mover != seat {
             return ctx.reject("It isn't your turn.");
         }
         let piece = match ctx.table.object(*object) {
-            Some(piece) if piece.owner.as_deref() == Some(seat.id()) => piece,
+            Some(piece) if piece.owner == Some(seat) => piece,
             _ => return ctx.reject("That isn't one of your discs."),
         };
-        let frame = ctx.table.grid("frame");
+        let frame = ctx.table.grid(Grid::Frame);
         if frame.cell_of(from).is_some() {
             return ctx.reject("A disc stays where it fell.");
         }
@@ -268,8 +300,7 @@ impl Game for FourInARow {
         ctx.perform();
         // It falls to the bottom of the column.
         if at.row != to.row {
-            ctx.table
-                .move_to(piece.id, &Location::cell("frame", at.col, at.row));
+            ctx.table.move_to(piece.id, Location::cell(Grid::Frame, at));
         }
         ctx.log(format!(
             "{} drops a disc in column {}",
@@ -279,49 +310,45 @@ impl Game for FourInARow {
 
         if let Some(won) = line(&discs(&ctx.table), at, seat) {
             for disc in won.into_iter().filter_map(|cell| frame.top(cell)) {
-                ctx.table.set_state(disc.id, "won");
+                ctx.table.set_state(disc.id, Look::Won);
             }
-            ctx.end(&GameResult {
-                winners: vec![seat.id().into()],
+            ctx.end(GameResult {
+                winners: vec![seat],
                 reason: format!("{} connects four.", seat.name()),
-                points: Some([(seat.id().into(), 1.0)].into()),
+                points: vec![(seat, 1.0)],
                 next: None,
             });
             return Ok(());
         }
         if landings(&ctx.table).is_empty() {
-            ctx.end(&GameResult {
-                winners: vec![],
+            ctx.end(GameResult {
                 reason: "The frame is full.".into(),
-                points: None,
-                next: None,
+                ..Default::default()
             });
             return Ok(());
         }
         ctx.state.turn = seat.other();
-        ctx.set_active(&[ctx.state.turn.id()]);
+        ctx.set_active(&[ctx.state.turn]);
         Ok(())
     }
 
-    fn hints(seat: &str, object: ObjectId, ctx: &ViewCtx<State>) -> Vec<Location> {
+    fn hints(seat: Seat, object: ObjectId, ctx: &ViewCtx<Self>) -> Vec<Location<Self>> {
         let table = &ctx.table;
         let playable = ctx.result.is_none()
-            && seat == ctx.state.turn.id()
+            && seat == ctx.state.turn
             && table.object(object).is_some_and(|o| {
-                o.owner.as_deref() == Some(seat)
-                    && table.grid("frame").cell_of(&o.location).is_none()
+                o.owner == Some(seat) && table.grid(Grid::Frame).cell_of(&o.location).is_none()
             });
         if !playable {
             return vec![];
         }
         landings(table)
             .into_iter()
-            .map(|c| Location::cell("frame", c.col, c.row))
+            .map(|at| Location::cell(Grid::Frame, at))
             .collect()
     }
 
-    fn bot(seat: &str, ctx: &BotCtx<State>) -> Option<Action> {
-        let seat = Seat::from_id(seat);
+    fn bot(seat: Seat, ctx: &BotCtx<Self>) -> Option<Action<Self>> {
         let holes: Holes = discs(&ctx.table).map(|column| {
             column.map(|who| match who {
                 None => Hole::Empty,
@@ -329,31 +356,31 @@ impl Game for FourInARow {
                 Some(_) => Hole::Theirs,
             })
         });
-        let col = think::choose(&holes, ctx.option("level"), &ctx.random);
-        let discs = ctx.table.objects(&Filter::zone(seat.supply()));
+        let col = think::choose(&holes, ctx.options.level, &ctx.random);
+        let discs = ctx.table.objects(&Filter::new().area(seat.supply()));
         let disc = ctx.random.pick(&discs);
         let at = landing(&ctx.table, col)?;
         Some(Action::Move {
             object: disc.id,
-            to: Location::cell("frame", at.col, at.row),
+            to: Location::cell(Grid::Frame, at),
         })
     }
 
-    fn status(seat: Option<&str>, ctx: &ViewCtx<State>) -> String {
+    fn status(seat: Option<Seat>, ctx: &ViewCtx<Self>) -> String {
         if let Some(result) = &ctx.result {
             return match result.winners.first() {
-                Some(winner) => format!("{} wins", Seat::from_id(winner).name()),
+                Some(winner) => format!("{} wins", winner.name()),
                 None => "Draw".into(),
             };
         }
         let turn = ctx.state.turn;
-        match seat == Some(turn.id()) {
+        match seat == Some(turn) {
             true => "Your move".into(),
             false => format!("{} to move", turn.name()),
         }
     }
 
-    fn ui(_seat: Option<&str>, _ctx: &ViewCtx<State>) -> Vec<Panel> {
+    fn ui(_seat: Option<Seat>, _ctx: &ViewCtx<Self>) -> Vec<Panel> {
         vec![Panel {
             id: "rules".into(),
             title: Some("How to play".into()),

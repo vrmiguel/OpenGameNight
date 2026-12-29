@@ -4,8 +4,7 @@
 use std::cmp::Ordering;
 use std::sync::LazyLock;
 
-use opentabletop_sdk::Random;
-use serde::Deserialize;
+use opentabletop_sdk::{Name, Random};
 
 pub const COLS: usize = 7;
 pub const ROWS: usize = 6;
@@ -22,8 +21,7 @@ pub enum Hole {
 /// What's in each hole, by `[col][row]`.
 pub type Holes = [[Hole; ROWS]; COLS];
 
-#[derive(Clone, Copy, Debug, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[derive(Clone, Copy, PartialEq, Eq, Name)]
 pub enum Level {
     Easy,
     Medium,

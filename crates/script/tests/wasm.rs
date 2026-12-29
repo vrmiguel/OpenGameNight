@@ -3,6 +3,7 @@
 
 mod common;
 
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
@@ -357,11 +358,13 @@ fn both_versions_have_the_same_manifest() {
     let rust = Program::compile(common::four_in_a_row()).unwrap();
     let [script, rust] =
         [Program::Script(SCRIPT.into()), rust].map(|p| p.start(Limits::default()).unwrap());
-    // As text, so that the order counts too.
-    assert_eq!(
-        rust.manifest_json.to_string(),
-        script.manifest_json.to_string()
-    );
+    // Its parts can come in any order, but what's in them is compared as text: there
+    // the order counts too.
+    let parts = |manifest: &Value| -> BTreeMap<String, String> {
+        let parts = manifest.as_object().unwrap().iter();
+        parts.map(|(k, v)| (k.clone(), v.to_string())).collect()
+    };
+    assert_eq!(parts(&rust.manifest_json), parts(&script.manifest_json));
     assert_eq!(rust.bots, script.bots);
 }
 

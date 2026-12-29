@@ -68,8 +68,18 @@ name = "opentabletop-sdk"
 version = "0.1.0"
 dependencies = [
  "opentabletop-engine",
+ "opentabletop-sdk-derive",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "opentabletop-sdk-derive"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
 ]
 
 [[package]]

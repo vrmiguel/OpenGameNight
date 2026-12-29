@@ -2,15 +2,17 @@
 //! `crates/script/src/prelude.js`.
 
 use std::collections::BTreeMap;
+use std::marker::PhantomData;
 use std::ops::Deref;
 
-use opentabletop_engine::{
-    Cell, Filter, GameRecord, GameResult, Intent, Location, ObjectId, ObjectView, SpawnOptions,
-};
+use opentabletop_engine as engine;
+use opentabletop_engine::{Cell, ObjectId};
 use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value, json};
 
+use crate::names::Name;
+use crate::types::{Filter, GameRecord, GameResult, Location, Object, SpawnOptions, by_seat};
 use crate::{Game, Rejection, abi};
 
 /// One host call. The engine's objections are the pack's mistakes, so they panic,
@@ -24,100 +26,95 @@ fn call<T: DeserializeOwned>(op: &str, args: impl Serialize) -> T {
     }
 }
 
+/// One host call that answers with an object.
+#[track_caller]
+fn object<G: Game>(op: &str, args: impl Serialize) -> Object<G> {
+    call::<engine::ObjectView>(op, args).into()
+}
+
 /// What every hook can read; contexts deref to it.
-#[derive(Clone, Debug, Deserialize)]
-pub struct Info {
+#[derive(Deserialize)]
+#[serde(bound = "")]
+pub struct Info<G: Game> {
     /// Seats with a player in them, in manifest order.
-    pub seats: Vec<String>,
+    pub seats: Vec<G::Seat>,
     /// A stable id for the player in each seat.
-    pub players: BTreeMap<String, String>,
-    /// The table's options, as chosen when it was made; see [`Info::option`].
-    pub options: Map<String, Value>,
-    pub r#match: Match,
+    #[serde(deserialize_with = "players")]
+    pub players: Vec<(G::Seat, String)>,
+    /// The table's options, as chosen when it was made.
+    pub options: G::Options,
+    pub r#match: Match<G>,
     /// Milliseconds since the game started.
     pub now: u64,
 }
 
-#[derive(Clone, Debug, Deserialize)]
-pub struct Match {
+fn players<'de, D: Deserializer<'de>, S: Name>(d: D) -> Result<Vec<(S, String)>, D::Error> {
+    BTreeMap::deserialize(d).map(by_seat)
+}
+
+#[derive(Deserialize)]
+#[serde(bound = "")]
+pub struct Match<G: Game> {
     /// 1 for the first game of a match.
     pub game: u32,
     /// What the previous game passed on; null in the first.
     pub carry: Value,
-    pub history: Vec<GameRecord>,
-}
-
-impl Info {
-    /// One of the table's options, as a type of the pack's.
-    #[track_caller]
-    pub fn option<T: DeserializeOwned>(&self, name: &str) -> T {
-        let Some(value) = self.options.get(name) else {
-            panic!("the pack has no option {name:?}");
-        };
-        T::deserialize(value).unwrap_or_else(|e| panic!("option {name}: {e}"))
-    }
+    pub history: Vec<GameRecord<G>>,
 }
 
 /// The table, to read. In the hooks that describe the game to one seat, it's as
 /// that seat sees it.
-#[derive(Debug)]
-pub struct SeenTable(());
+pub struct SeenTable<G>(PhantomData<G>);
 
-impl SeenTable {
+impl<G: Game> SeenTable<G> {
     #[track_caller]
-    pub fn object(&self, id: ObjectId) -> Option<ObjectView> {
-        call("object", (id,))
+    pub fn object(&self, id: ObjectId) -> Option<Object<G>> {
+        call::<Option<engine::ObjectView>>("object", (id,)).map(Into::into)
     }
 
     #[track_caller]
-    pub fn objects(&self, filter: &Filter) -> Vec<ObjectView> {
-        call("objects", (filter,))
+    pub fn objects(&self, filter: &Filter<G>) -> Vec<Object<G>> {
+        let found: Vec<engine::ObjectView> = call("objects", (filter.to_engine(),));
+        found.into_iter().map(Into::into).collect()
     }
 
     #[track_caller]
-    pub fn grid(&self, zone: &str) -> Grid {
+    pub fn grid(&self, grid: G::Grid) -> Grid<G> {
         #[derive(Deserialize)]
         struct Size {
             cols: i32,
             rows: i32,
         }
-        let Size { cols, rows } = call("grid", (zone,));
-        Grid {
-            zone: zone.to_owned(),
-            cols,
-            rows,
-        }
+        let Size { cols, rows } = call("grid", (grid,));
+        Grid { grid, cols, rows }
     }
 }
 
 /// A grid zone. What's on it is read from the table each time.
-#[derive(Clone, Debug)]
-pub struct Grid {
-    zone: String,
+pub struct Grid<G: Game> {
+    grid: G::Grid,
     pub cols: i32,
     pub rows: i32,
 }
 
-impl Grid {
+impl<G: Game> Grid<G> {
     /// The topmost object in the cell, if any.
     #[track_caller]
-    pub fn top(&self, cell: Cell) -> Option<ObjectView> {
-        call("gridTop", (&self.zone, cell))
+    pub fn top(&self, cell: Cell) -> Option<Object<G>> {
+        call::<Option<engine::ObjectView>>("gridTop", (self.grid, cell)).map(Into::into)
     }
 
     /// Inside the grid and not masked out.
     #[track_caller]
     pub fn usable(&self, cell: Cell) -> bool {
-        call("usable", (&self.zone, cell))
+        call("usable", (self.grid, cell))
     }
 
     /// If `location` is a cell of this grid, that cell.
     #[track_caller]
-    pub fn cell_of(&self, location: &Location) -> Option<Cell> {
-        match location {
-            Location::Cell { zone, cell } if *zone == self.zone && self.usable(*cell) => {
-                Some(*cell)
-            }
+    pub fn cell_of(&self, location: &Location<G>) -> Option<Cell> {
+        match *location {
+            Location::Cell { grid, cell } if grid == self.grid && self.usable(cell) => Some(cell),
             _ => None,
         }
     }
@@ -125,31 +122,30 @@ impl Grid {
 
 /// The whole table, to read and to change. Commands apply at once: reads after
 /// one see what it did.
-#[derive(Debug)]
-pub struct Table(SeenTable);
+pub struct Table<G>(SeenTable<G>);
 
-impl Deref for Table {
-    type Target = SeenTable;
-    fn deref(&self) -> &SeenTable {
+impl<G> Deref for Table<G> {
+    type Target = SeenTable<G>;
+    fn deref(&self) -> &SeenTable<G> {
         &self.0
     }
 }
 
-impl Table {
+impl<G: Game> Table<G> {
     #[track_caller]
-    pub fn spawn(&self, proto: &str, at: &Location, options: &SpawnOptions) -> ObjectView {
-        call("spawn", (proto, at, options))
+    pub fn spawn(&self, proto: G::Proto, at: Location<G>, options: &SpawnOptions<G>) -> Object<G> {
+        object("spawn", (proto, at, options.to_engine()))
     }
 
     /// Moves without physics. (`move` is a word of Rust's.)
     #[track_caller]
-    pub fn move_to(&self, id: ObjectId, to: &Location) -> ObjectView {
-        call("move", (id, to))
+    pub fn move_to(&self, id: ObjectId, to: Location<G>) -> Object<G> {
+        object("move", (id, to))
     }
 
     #[track_caller]
-    pub fn set_state(&self, id: ObjectId, state: &str) -> ObjectView {
-        call("setState", (id, state))
+    pub fn set_state(&self, id: ObjectId, state: G::Look) -> Object<G> {
+        object("setState", (id, state))
     }
 }
 
@@ -182,50 +178,50 @@ impl Random {
     }
 }
 
-pub struct SetupCtx {
-    info: Info,
-    pub table: Table,
+pub struct SetupCtx<G: Game> {
+    info: Info<G>,
+    pub table: Table<G>,
     pub random: Random,
 }
 
-impl SetupCtx {
-    fn new(info: Info) -> Self {
+impl<G: Game> SetupCtx<G> {
+    fn new(info: Info<G>) -> Self {
         SetupCtx {
             info,
-            table: Table(SeenTable(())),
+            table: Table(seen()),
             random: Random(()),
         }
     }
 
     /// Whose move it is.
     #[track_caller]
-    pub fn set_active(&self, seats: &[&str]) {
+    pub fn set_active(&self, seats: &[G::Seat]) {
         call("setActive", (seats,))
     }
 }
 
-impl Deref for SetupCtx {
-    type Target = Info;
-    fn deref(&self) -> &Info {
+impl<G: Game> Deref for SetupCtx<G> {
+    type Target = Info<G>;
+    fn deref(&self) -> &Info<G> {
         &self.info
     }
 }
 
 /// [`SetupCtx`], with what only `handle` can do.
-pub struct HandleCtx<S> {
-    setup: SetupCtx,
+pub struct HandleCtx<G: Game> {
+    setup: SetupCtx<G>,
     /// Change it freely: it's saved when the hook returns.
-    pub state: S,
+    pub state: G::State,
 }
 
-impl<S> Deref for HandleCtx<S> {
-    type Target = SetupCtx;
-    fn deref(&self) -> &SetupCtx {
+impl<G: Game> Deref for HandleCtx<G> {
+    type Target = SetupCtx<G>;
+    fn deref(&self) -> &SetupCtx<G> {
         &self.setup
     }
 }
 
-impl<S> HandleCtx<S> {
+impl<G: Game> HandleCtx<G> {
     /// Carries out the player's own action. Until then the table is as they found it.
     #[track_caller]
     pub fn perform(&self) {
@@ -245,51 +241,96 @@ impl<S> HandleCtx<S> {
 
     /// Ends the game, or with `next` this game of the match.
     #[track_caller]
-    pub fn end(&self, result: &GameResult) {
-        call("end", (result,))
+    pub fn end(&self, result: GameResult<G>) {
+        call("end", (result.into_engine(),))
     }
 }
 
 /// For the hooks that describe the game to one seat: only what it can see.
 #[derive(Deserialize)]
-pub struct ViewCtx<S> {
-    info: Info,
+#[serde(bound = "")]
+pub struct ViewCtx<G: Game> {
+    info: Info<G>,
     #[serde(skip, default = "seen")]
-    pub table: SeenTable,
-    pub state: S,
-    pub active: Vec<String>,
-    pub result: Option<GameResult>,
+    pub table: SeenTable<G>,
+    pub state: G::State,
+    pub active: Vec<G::Seat>,
+    pub result: Option<GameResult<G>>,
 }
 
-fn seen() -> SeenTable {
-    SeenTable(())
+fn seen<G>() -> SeenTable<G> {
+    SeenTable(PhantomData)
 }
 
-impl<S> Deref for ViewCtx<S> {
-    type Target = Info;
-    fn deref(&self) -> &Info {
+impl<G: Game> Deref for ViewCtx<G> {
+    type Target = Info<G>;
+    fn deref(&self) -> &Info<G> {
         &self.info
     }
 }
 
-pub struct BotCtx<S> {
-    view: ViewCtx<S>,
+pub struct BotCtx<G: Game> {
+    view: ViewCtx<G>,
     /// The computer players' own numbers: drawing them changes nothing in the game.
     pub random: Random,
 }
 
-impl<S> Deref for BotCtx<S> {
-    type Target = ViewCtx<S>;
-    fn deref(&self) -> &ViewCtx<S> {
+impl<G: Game> Deref for BotCtx<G> {
+    type Target = ViewCtx<G>;
+    fn deref(&self) -> &ViewCtx<G> {
         &self.view
     }
 }
 
 // ---- what the host calls
 
+/// The whole manifest: what the pack says of itself, and of each of its names.
+fn manifest<G: Game>() -> Value {
+    fn object(value: Value) -> Map<String, Value> {
+        match value {
+            Value::Object(map) => map,
+            other => panic!("the manifest has {other} where an object belongs"),
+        }
+    }
+    /// What `value` has, after a `key` that the SDK fills in.
+    fn with(key: &str, id: &str, value: Value) -> Value {
+        let mut map = Map::from_iter([(key.to_owned(), id.into())]);
+        map.extend(object(value));
+        map.into()
+    }
+
+    let seats = G::Seat::ALL.iter().map(|&s| with("id", s.id(), G::seat(s)));
+    let prototypes = G::Proto::ALL.iter().map(|&p| (p.id(), G::prototype(p)));
+    let grids = G::Grid::ALL
+        .iter()
+        .map(|&g| (g.id(), with("kind", "grid", G::grid(g))));
+    let areas = G::Area::ALL
+        .iter()
+        .map(|&a| (a.id(), with("kind", "area", G::area(a))));
+    let mut zones = Map::new();
+    for (id, zone) in grids.chain(areas) {
+        let twice = zones.insert(id.to_owned(), zone).is_some();
+        assert!(!twice, "a grid and an area are both called {id:?}");
+    }
+
+    let mut manifest = object(G::manifest());
+    for (part, of) in [
+        ("seats", seats.collect()),
+        ("prototypes", Value::from_iter(prototypes)),
+        ("zones", zones.into()),
+    ] {
+        let twice = manifest.insert(part.to_owned(), of).is_some();
+        assert!(
+            !twice,
+            "the SDK writes the manifest's {part:?} from the pack's names"
+        );
+    }
+    manifest.into()
+}
+
 pub(crate) fn init<G: Game>() -> String {
     json!({
-        "manifest": G::manifest(),
+        "manifest": manifest::<G>(),
         "hooks": {
             "rules": true, "handle": true, "hints": true, "status": true, "ui": true,
             "bot": G::COMPUTERS,
@@ -313,30 +354,33 @@ fn ok(answer: impl Serialize) -> String {
 
 pub(crate) fn run<G: Game>(hook: &str, payload: &str) -> String {
     #[derive(Deserialize)]
-    struct Setup {
-        info: Info,
+    #[serde(bound = "")]
+    struct Setup<G: Game> {
+        info: Info<G>,
     }
     #[derive(Deserialize)]
-    struct Handle<S> {
-        info: Info,
-        intent: Intent,
-        state: S,
+    #[serde(bound = "")]
+    struct Handle<G: Game> {
+        info: Info<G>,
+        intent: engine::Intent,
+        state: G::State,
     }
     /// Beside the context's own fields.
     #[derive(Deserialize)]
-    struct Asked {
-        seat: Option<String>,
+    #[serde(bound = "")]
+    struct Asked<S: Name> {
+        seat: Option<S>,
         object: Option<ObjectId>,
     }
 
-    let view = || -> (Asked, ViewCtx<G::State>) { (read(hook, payload), read(hook, payload)) };
+    let view = || -> (Asked<G::Seat>, ViewCtx<G>) { (read(hook, payload), read(hook, payload)) };
     match hook {
         "setup" => {
-            let Setup { info } = read(hook, payload);
+            let Setup::<G> { info } = read(hook, payload);
             ok(G::setup(&SetupCtx::new(info)))
         }
         "handle" => {
-            let Handle {
+            let Handle::<G> {
                 info,
                 intent,
                 state,
@@ -345,7 +389,7 @@ pub(crate) fn run<G: Game>(hook: &str, payload: &str) -> String {
                 setup: SetupCtx::new(info),
                 state,
             };
-            match G::handle(&intent, &mut ctx) {
+            match G::handle(&intent.into(), &mut ctx) {
                 Ok(()) => ok(ctx.state),
                 Err(Rejection(reason)) => json!({ "reject": reason }).to_string(),
             }
@@ -355,15 +399,15 @@ pub(crate) fn run<G: Game>(hook: &str, payload: &str) -> String {
             let (Some(seat), Some(object)) = (asked.seat, asked.object) else {
                 panic!("hints was called without a seat and an object");
             };
-            ok(G::hints(&seat, object, &ctx))
+            ok(G::hints(seat, object, &ctx))
         }
         "status" => {
             let (asked, ctx) = view();
-            ok(G::status(asked.seat.as_deref(), &ctx))
+            ok(G::status(asked.seat, &ctx))
         }
         "ui" => {
             let (asked, ctx) = view();
-            ok(G::ui(asked.seat.as_deref(), &ctx))
+            ok(G::ui(asked.seat, &ctx))
         }
         "bot" => {
             let (asked, view) = view();
@@ -371,8 +415,178 @@ pub(crate) fn run<G: Game>(hook: &str, payload: &str) -> String {
                 panic!("bot was called without a seat");
             };
             let random = Random(());
-            ok(G::bot(&seat, &BotCtx { view, random }))
+            ok(G::bot(seat, &BotCtx { view, random }).map(engine::Action::from))
         }
         _ => panic!("no such hook: {hook}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Action, Intent, NoNames};
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, crate::Name)]
+    enum Seat {
+        Red,
+        Blue,
+    }
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, crate::Name)]
+    enum Board {
+        MainBoard,
+    }
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, crate::Name)]
+    enum Area {
+        Tray,
+    }
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, crate::Name)]
+    enum Proto {
+        #[name("d6")]
+        SixSided,
+    }
+
+    struct Pack;
+
+    impl Game for Pack {
+        type Seat = Seat;
+        type Grid = Board;
+        type Area = Area;
+        type Proto = Proto;
+        type Look = NoNames;
+        type Options = Value;
+        type State = Value;
+        const COMPUTERS: bool = false;
+
+        fn manifest() -> Value {
+            json!({ "name": "Pack" })
+        }
+        fn seat(seat: Seat) -> Value {
+            json!({ "name": format!("{seat:?}") })
+        }
+        fn grid(grid: Board) -> Value {
+            match grid {
+                Board::MainBoard => json!({ "cols": 3 }),
+            }
+        }
+        fn area(_: Area) -> Value {
+            json!({ "size": [1, 2] })
+        }
+        fn prototype(_: Proto) -> Value {
+            json!({ "fixed": true })
+        }
+        fn setup(_: &SetupCtx<Self>) -> Value {
+            json!({})
+        }
+    }
+
+    #[test]
+    fn a_manifest_has_every_name_in_order() {
+        let expected = json!({
+            "name": "Pack",
+            "seats": [{ "id": "red", "name": "Red" }, { "id": "blue", "name": "Blue" }],
+            "prototypes": { "d6": { "fixed": true } },
+            "zones": {
+                "main-board": { "kind": "grid", "cols": 3 },
+                "tray": { "kind": "area", "size": [1, 2] },
+            },
+        });
+        assert_eq!(manifest::<Pack>().to_string(), expected.to_string());
+    }
+
+    #[test]
+    fn locations_read_and_write_as_the_engines() {
+        for at in [
+            json!({ "zone": "main-board", "cell": { "col": 1, "row": 2 } }),
+            json!({ "zone": "tray", "index": 3 }),
+            json!({ "zone": "tray" }),
+            json!({ "free": [1.0, 0.0, -2.5], "turn": 90.0 }),
+        ] {
+            let location: Location<Pack> = serde_json::from_value(at.clone()).unwrap();
+            assert_eq!(serde_json::to_value(location).unwrap(), at);
+        }
+    }
+
+    #[test]
+    fn what_the_engine_says_comes_with_the_packs_names() {
+        let intent = json!({
+            "kind": "move", "seat": "blue", "object": "o4",
+            "from": { "zone": "tray", "index": 0 },
+            "to": { "zone": "main-board", "cell": { "col": 0, "row": 1 } },
+        });
+        let intent: engine::Intent = serde_json::from_value(intent).unwrap();
+        let Intent::<Pack>::Move { seat, from, to, .. } = intent.into() else {
+            panic!("not a move");
+        };
+        assert_eq!(seat, Seat::Blue);
+        assert!(matches!(
+            from,
+            Location::Index {
+                area: Area::Tray,
+                index: 0
+            }
+        ));
+        assert!(matches!(
+            to,
+            Location::Cell {
+                grid: Board::MainBoard,
+                ..
+            }
+        ));
+
+        let view = json!({
+            "id": "o4", "proto": "d6", "owner": "red", "state": null, "faceUp": true,
+            "value": 5, "location": { "zone": "tray", "index": 0 },
+        });
+        let view: engine::ObjectView = serde_json::from_value(view).unwrap();
+        let die: Object<Pack> = view.into();
+        assert_eq!(
+            (die.proto, die.owner),
+            (Some(Proto::SixSided), Some(Seat::Red))
+        );
+
+        let result =
+            json!({ "winners": ["blue"], "reason": "Won.", "points": { "blue": 2.0, "red": 1.0 } });
+        let result: GameResult<Pack> = serde_json::from_value(result).unwrap();
+        assert_eq!(result.winners, [Seat::Blue]);
+        assert_eq!(result.points, [(Seat::Red, 1.0), (Seat::Blue, 2.0)]);
+    }
+
+    #[test]
+    fn what_the_pack_says_reaches_the_engine_as_text() {
+        let filter = Filter::<Pack>::new().area(Area::Tray).owner(None);
+        assert_eq!(
+            serde_json::to_value(filter.to_engine()).unwrap(),
+            json!({ "proto": null, "owner": null, "zone": "tray" })
+        );
+
+        let to = Location::cell(Board::MainBoard, Cell::new(0, 1));
+        let action = Action::<Pack>::Move {
+            object: ObjectId(4),
+            to,
+        };
+        assert_eq!(
+            engine::Action::from(action),
+            engine::Action::Move {
+                object: ObjectId(4),
+                to: engine::Location::cell("main-board", 0, 1)
+            }
+        );
+
+        let result = GameResult::<Pack> {
+            winners: vec![Seat::Red],
+            points: vec![(Seat::Red, 1.0)],
+            ..Default::default()
+        };
+        assert_eq!(
+            serde_json::to_value(result.into_engine()).unwrap(),
+            json!({ "winners": ["red"], "reason": "", "points": { "red": 1.0 } })
+        );
+    }
+
+    #[test]
+    fn a_name_the_pack_doesnt_have_is_an_error() {
+        let wrong = serde_json::from_value::<Seat>("green".into()).unwrap_err();
+        assert_eq!(wrong.to_string(), "\"green\" is not one of red, blue");
+        assert!(serde_json::from_value::<NoNames>("red".into()).is_err());
     }
 }

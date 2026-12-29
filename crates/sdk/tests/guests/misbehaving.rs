@@ -2,8 +2,8 @@
 //! `crates/script/tests/wasm.rs`.
 
 use opentabletop_sdk::{
-    Action, BotCtx, Filter, Game, HandleCtx, Intent, Location, Panel, PanelPlace, Rejection,
-    SetupCtx, Value, ViewCtx, button, export_game, json,
+    Action, BotCtx, Filter, Game, HandleCtx, Intent, Location, Name, NoNames, Panel, PanelPlace,
+    Rejection, SetupCtx, Value, ViewCtx, button, export_game, json,
 };
 use serde::{Deserialize, Serialize};
 use std::cell::Cell;
@@ -13,6 +13,27 @@ const BUTTONS: [&str; 11] = [
     "count", "spin", "eat", "recurse", "panic", "refuse", "stranger", "clock", "thread", "draw",
     "remember",
 ];
+
+#[derive(Clone, Copy, PartialEq, Eq, Name)]
+enum Seat {
+    A,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Name)]
+enum Area {
+    Table,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Name)]
+enum Proto {
+    Token,
+}
+
+#[derive(Deserialize)]
+struct Options {
+    status: String,
+    bot: String,
+}
 
 #[derive(Serialize, Deserialize)]
 struct State {
@@ -50,6 +71,12 @@ thread_local! {
 }
 
 impl Game for Misbehaving {
+    type Seat = Seat;
+    type Grid = NoNames;
+    type Area = Area;
+    type Proto = Proto;
+    type Look = NoNames;
+    type Options = Options;
     type State = State;
     const COMPUTERS: bool = true;
 
@@ -57,11 +84,8 @@ impl Game for Misbehaving {
         let does = |choices: &[&str]| json!({ "label": "Does", "choices": choices, "default": choices[0] });
         json!({
             "id": "org.tabletop.misbehaving", "name": "Misbehaving", "version": "0.0.0", "sdk": 0,
-            "seats": [{ "id": "a", "name": "A", "color": "#f00", "side": 0 }],
             "assets": {},
-            "prototypes": { "token": { "appearance": { "shape": "token", "diameter": 2, "height": 0.5 } } },
-            "zones": { "table": { "kind": "area", "at": [0, 0], "size": [20, 10] } },
-            "objects": [{ "proto": "token", "at": { "zone": "table" } }],
+            "objects": [{ "proto": Proto::Token, "at": { "zone": Area::Table } }],
             "options": {
                 "status": does(&["count", "spin", "panic"]),
                 "bot": does(&["draw", "spin", "wait"]),
@@ -69,23 +93,39 @@ impl Game for Misbehaving {
         })
     }
 
-    fn setup(ctx: &SetupCtx) -> State {
-        ctx.set_active(&["a"]);
+    fn seat(_: Seat) -> Value {
+        json!({ "name": "A", "color": "#f00", "side": 0 })
+    }
+
+    fn grid(none: NoNames) -> Value {
+        match none {}
+    }
+
+    fn area(_: Area) -> Value {
+        json!({ "at": [0, 0], "size": [20, 10] })
+    }
+
+    fn prototype(_: Proto) -> Value {
+        json!({ "appearance": { "shape": "token", "diameter": 2, "height": 0.5 } })
+    }
+
+    fn setup(ctx: &SetupCtx<Self>) -> State {
+        ctx.set_active(&[Seat::A]);
         State {
             n: 0,
             drawn: vec![],
         }
     }
 
-    fn handle(intent: &Intent, ctx: &mut HandleCtx<State>) -> Result<(), Rejection> {
+    fn handle(intent: &Intent<Self>, ctx: &mut HandleCtx<Self>) -> Result<(), Rejection> {
         let Intent::Button { button, .. } = intent else {
             return ctx.reject("Press something.");
         };
         // Whatever goes wrong below, none of this may be seen.
         ctx.state.n += 1;
         ctx.log("Pressed");
-        let token = ctx.table.objects(&Filter::proto("token"))[0].id;
-        ctx.table.move_to(token, &Location::free([1.0, 0.0, 1.0]));
+        let token = ctx.table.objects(&Filter::new().proto(Proto::Token))[0].id;
+        ctx.table.move_to(token, Location::free([1.0, 0.0, 1.0]));
         match button.as_str() {
             "spin" => spin(),
             "eat" => eat(),
@@ -94,7 +134,7 @@ impl Game for Misbehaving {
             "refuse" => return ctx.reject("Not now."),
             "stranger" => {
                 let nobody = "o99".parse().unwrap();
-                ctx.table.move_to(nobody, &Location::zone_of("table"));
+                ctx.table.move_to(nobody, Location::area(Area::Table));
             }
             "clock" => {
                 black_box(std::time::Instant::now());
@@ -116,15 +156,15 @@ impl Game for Misbehaving {
         Ok(())
     }
 
-    fn status(_seat: Option<&str>, ctx: &ViewCtx<State>) -> String {
-        match ctx.option::<String>("status").as_str() {
+    fn status(_seat: Option<Seat>, ctx: &ViewCtx<Self>) -> String {
+        match ctx.options.status.as_str() {
             "spin" => spin(),
             "panic" => panic!("no status"),
             _ => ctx.state.n.to_string(),
         }
     }
 
-    fn ui(_seat: Option<&str>, _ctx: &ViewCtx<State>) -> Vec<Panel> {
+    fn ui(_seat: Option<Seat>, _ctx: &ViewCtx<Self>) -> Vec<Panel> {
         vec![Panel {
             id: "buttons".into(),
             title: None,
@@ -134,8 +174,8 @@ impl Game for Misbehaving {
         }]
     }
 
-    fn bot(_seat: &str, ctx: &BotCtx<State>) -> Option<Action> {
-        match ctx.option::<String>("bot").as_str() {
+    fn bot(_seat: Seat, ctx: &BotCtx<Self>) -> Option<Action<Self>> {
+        match ctx.options.bot.as_str() {
             "spin" => spin(),
             "wait" => None,
             _ => Some(Action::Button {
