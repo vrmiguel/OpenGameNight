@@ -15,15 +15,15 @@ kill_timeout = "10s"
   # Arguments after the Dockerfile's. Traffic costs money: 2 GB an hour is at
   # most about $60 a month.
   cmd = [
-    "--max-rooms", "200",
-    "--max-connections", "1000",
+    "--max-rooms", "2000",
+    "--max-connections", "2000",
     "--client-address-header", "fly-client-ip",
     "--traffic", "10000",
     "--traffic-per-hour", "2000",
-    # Only here: a load test comes from one address.
+    # A load test comes from one address, and is after more than the limits allow.
     "--rooms-per-minute-per-address", "1000",
     "--joins-per-minute-per-address", "1000",
-    "--connections-per-address", "500",
+    "--connections-per-address", "2000",
     "--traffic-per-address", "10000",
   ]
 
@@ -36,8 +36,8 @@ kill_timeout = "10s"
 
   [http_service.concurrency]
     type = "connections"
-    soft_limit = 1000
-    hard_limit = 1200
+    soft_limit = 2000
+    hard_limit = 2000
 
   [[http_service.checks]]
     method = "GET"

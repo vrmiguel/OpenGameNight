@@ -8,7 +8,7 @@
 // `options` is JSON. `zones`, separated by commas, are where the people take what
 // they move from: anything in the first that can go somewhere, or else what's on
 // top of the next. `steps`, as `100x360,50x180`, is how many rooms for how many
-// seconds. The app's limits for one address must be raised first.
+// seconds, opening ten a second. The app's limits for one address must be raised first.
 
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -156,7 +156,7 @@ async function person(stop: AbortSignal) {
       const top = there.toSorted((a, b) => (b.location.index ?? 0) - (a.location.index ?? 0));
       for (const { id: object } of i === 0 ? shuffled(there) : top.slice(0, 1)) {
         const { to } = await ask({ type: "hints", game: game!.game, object });
-        if (to[0]) return act({ kind: "move", object, to: to[0] });
+        if (to.length) return act({ kind: "move", object, to: pick(to) });
       }
     }
     if (!buttons[0]) throw new Error("nothing to do");
@@ -221,36 +221,55 @@ const line = (...cells: (string | number)[]) =>
 const machines = JSON.parse((await run("fly", ["machine", "list", "-a", app, "--json"])).stdout);
 const machine: string = machines[0].id;
 const folder = await mkdtemp(join(tmpdir(), "load-"));
-const people: AbortController[] = [];
+const people = new Set<AbortController>();
 const began = performance.now();
 let looks = 0;
 line("seconds", "rooms", "busy %", "stolen %", "ms/move", "MB", "moves", "late", "late 95%", "answer", "ans. 95%", "health");
 let before = await look(machine, folder, looks++);
+
+async function report() {
+  const [now, answered] = await Promise.all([look(machine, folder, looks++).catch(() => undefined), health()]);
+  const seen = { moves, late, lost };
+  [moves, late, lost] = [[], [], []];
+  // A machine that has started again counts from nothing.
+  if (now && now.all > before.all) {
+    const share = (key: "used" | "steal") => (100 * (now[key] - before[key])) / (now.all - before.all);
+    const each = (10 * (now.used - before.used)) / seen.late.length;
+    line((performance.now() - began) / 1000, people.size, share("used"), share("steal"), each, now.memory, seen.late.length,
+      at(seen.late, 0.5), at(seen.late, 0.95), at(seen.moves, 0.5), at(seen.moves, 0.95), answered);
+  } else console.log(now ? "the machine started again" : "the machine didn't answer");
+  before = now ?? before;
+  for (const why of new Set(seen.lost)) console.log(`${seen.lost.filter((l) => l === why).length} lost: ${why}`);
+}
+
+let playing = true;
+const reporting = (async () => {
+  while (playing) {
+    await sleep(LOOK_EVERY);
+    await report();
+  }
+})();
 for (const step of steps.split(",")) {
   const [rooms = 0, seconds = 0] = step.split("x").map(Number);
-  while (people.length > rooms) people.pop()!.abort();
-  while (people.length < rooms) {
+  const end = performance.now() + seconds * 1000;
+  for (const stop of [...people].slice(rooms)) {
+    stop.abort();
+    people.delete(stop);
+  }
+  // Those lost aren't replaced: how many are left says how it goes.
+  for (let more = rooms - people.size; more > 0; more--) {
     const stop = new AbortController();
-    people.push(stop);
-    person(stop.signal).catch((error: unknown) => lost.push(String(error)));
+    people.add(stop);
+    person(stop.signal).catch((error: unknown) => {
+      people.delete(stop);
+      lost.push(String(error).slice(0, 200));
+    });
     await sleep(100);
   }
-  const end = performance.now() + seconds * 1000;
-  while (performance.now() < end) {
-    await sleep(LOOK_EVERY);
-    const [now, answered] = await Promise.all([look(machine, folder, looks++).catch(() => undefined), health()]);
-    const seen = { moves, late, lost };
-    [moves, late, lost] = [[], [], []];
-    if (now) {
-      const share = (key: "used" | "steal") => (100 * (now[key] - before[key])) / (now.all - before.all);
-      const each = (10 * (now.used - before.used)) / seen.late.length;
-      line((performance.now() - began) / 1000, rooms, share("used"), share("steal"), each, now.memory, seen.late.length,
-        at(seen.late, 0.5), at(seen.late, 0.95), at(seen.moves, 0.5), at(seen.moves, 0.95), answered);
-      before = now;
-    } else console.log("the machine didn't answer");
-    for (const why of new Set(seen.lost)) console.log(`${seen.lost.filter((l) => l === why).length} lost: ${why}`);
-  }
+  await sleep(end - performance.now());
 }
+playing = false;
+await reporting;
 for (const stop of people) stop.abort();
 await rm(folder, { recursive: true });
 process.exit();
