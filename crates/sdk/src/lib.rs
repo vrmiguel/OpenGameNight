@@ -10,9 +10,9 @@
 //! - **A fault is a panic.** So is any mistake the engine objects to, such as
 //!   moving an object that isn't there: the player's action is undone, and the
 //!   message says where in the pack it happened.
-//! - **Names are enums.** A pack lists its seats, grids, areas, prototypes and looks
-//!   (the states of its prototypes) as enums that derive [`Name`], and says what
-//!   each is; the SDK writes that part of the manifest. Contexts take and give only
+//! - **Names are enums.** A pack lists its seats, zones, prototypes and looks (the
+//!   states of its prototypes) as enums that derive [`Name`], and says what each is
+//!   as a [`Part`]; the SDK writes that part of the manifest. Contexts take and give only
 //!   those, so a name that doesn't exist, or a grid's where an area's belongs,
 //!   doesn't compile. Nor does a pack that says nothing about one of its names.
 //! - Everything else in the manifest is JSON, and is checked when the pack is loaded.
@@ -25,30 +25,57 @@
 //! after a fault.
 //!
 //! This is an experiment, with what Four in a Row needs and little more. Missing:
-//! private log lines, take-backs, timers, piles and hands, rolling, flipping,
-//! turning and shuffling on the table, reading back `active` in `handle`, and packs
+//! take-backs, timers, rolling, flipping and turning things on the table, reading back `active` in `handle`, and packs
 //! without rules.
 //!
 //! ```
-//! use opentabletop_sdk::{Game, Location, Name, SetupCtx, SpawnOptions, Value, json};
+//! use opentabletop_sdk::{
+//!     Game, Location, Name, NoNames, Part, SetupCtx, SpawnOptions, Value, json,
+//! };
 //!
 //! #[derive(Clone, Copy, PartialEq, Eq, Name)]
 //! enum Seat { Red, Yellow }
-//! #[derive(Clone, Copy, PartialEq, Eq, Name)]
-//! enum Grid { Frame }
+//!
+//! impl Part for Seat {
+//!     fn describe(self) -> Value {
+//!         match self {
+//!             Seat::Red => json!({ "name": "Red", "color": "#d23a32", "side": 0 }),
+//!             Seat::Yellow => json!({ "name": "Yellow", "color": "#e8b923", "side": 180 }),
+//!         }
+//!     }
+//! }
+//!
 //! #[derive(Clone, Copy, PartialEq, Eq, Name)]
 //! enum Area { Supply }
+//!
+//! impl Part for Area {
+//!     fn describe(self) -> Value {
+//!         json!({ "at": [0, 30], "size": [20, 10] })
+//!     }
+//! }
+//!
 //! #[derive(Clone, Copy, PartialEq, Eq, Name)]
-//! enum Proto { Disc }
+//! enum Proto { #[name("{0}-disc")] Disc(Seat) }
 //! #[derive(Clone, Copy, PartialEq, Eq, Name)]
 //! enum Look { Plain, Won }
+//!
+//! impl Part for Proto {
+//!     fn describe(self) -> Value {
+//!         json!({
+//!             "appearance": { "shape": "token", "diameter": 4, "height": 1 },
+//!             "states": { (Look::Plain.id()): {}, (Look::Won.id()): { "color": "#fff" } },
+//!         })
+//!     }
+//! }
 //!
 //! struct Pack;
 //!
 //! impl Game for Pack {
 //!     type Seat = Seat;
-//!     type Grid = Grid;
+//!     type Grid = NoNames;
 //!     type Area = Area;
+//!     type Pile = NoNames;
+//!     type Hand = NoNames;
 //!     type Proto = Proto;
 //!     type Look = Look;
 //!     type Options = Value;
@@ -58,28 +85,10 @@
 //!     fn manifest() -> Value {
 //!         json!({ "id": "org.example.pack", "name": "Pack", "version": "0.1.0", "sdk": 0, "assets": {} })
 //!     }
-//!     fn seat(seat: Seat) -> Value {
-//!         match seat {
-//!             Seat::Red => json!({ "name": "Red", "color": "#d23a32", "side": 0 }),
-//!             Seat::Yellow => json!({ "name": "Yellow", "color": "#e8b923", "side": 180 }),
-//!         }
-//!     }
-//!     fn grid(_: Grid) -> Value {
-//!         json!({ "at": [0, 0], "cols": 7, "rows": 6, "cell": 5 })
-//!     }
-//!     fn area(_: Area) -> Value {
-//!         json!({ "at": [0, 30], "size": [20, 10] })
-//!     }
-//!     fn prototype(_: Proto) -> Value {
-//!         json!({
-//!             "appearance": { "shape": "token", "diameter": 4, "height": 1 },
-//!             "states": { (Look::Plain.id()): {}, (Look::Won.id()): { "color": "#fff" } },
-//!         })
-//!     }
 //!
 //!     fn setup(ctx: &SetupCtx<Self>) -> Value {
 //!         let options = SpawnOptions { owner: Some(Seat::Red), ..Default::default() };
-//!         ctx.table.spawn(Proto::Disc, Location::area(Area::Supply), &options);
+//!         ctx.table.spawn(Proto::Disc(Seat::Red), Location::area(Area::Supply), &options);
 //!         ctx.set_active(&[Seat::Red]);
 //!         json!({})
 //!     }
@@ -91,6 +100,7 @@ pub mod abi;
 mod context;
 mod names;
 mod types;
+mod ui;
 
 // The derive's code names the SDK from outside, here too.
 extern crate self as opentabletop_sdk;
@@ -101,15 +111,17 @@ use serde::de::DeserializeOwned;
 pub use context::{
     BotCtx, Grid, HandleCtx, Info, Match, Random, SeenTable, SetupCtx, Table, ViewCtx,
 };
-pub use names::{Name, NoNames};
-pub use opentabletop_engine::ui::{PanelPlace, Tone, UiNode, button, text};
-pub use opentabletop_engine::{Cell, Face, Next, ObjectId, Panel};
+pub use names::{Name, NoNames, Part};
+pub use opentabletop_engine::{Cell, Face, Next, ObjectId};
 pub use opentabletop_sdk_derive::Name;
 pub use serde_json::{Value, json};
 pub use types::{Action, Filter, GameRecord, GameResult, Intent, Location, Object, SpawnOptions};
+pub use ui::{
+    Panel, PanelPlace, TableCell, Tone, UiNode, button, primary_button, row, text, text_in,
+};
 
 #[doc(hidden)]
-pub use names::read_name;
+pub use names::{Texts, read_name};
 #[doc(hidden)]
 pub use serde;
 
@@ -120,10 +132,13 @@ pub struct Rejection(pub(crate) String);
 /// A pack: its manifest and its rules. Its hooks are functions and not methods,
 /// since there is nothing to keep but the state.
 pub trait Game: Sized {
-    type Seat: Name;
-    type Grid: Name;
-    type Area: Name;
-    type Proto: Name;
+    type Seat: Part;
+    // The zones, by kind.
+    type Grid: Part;
+    type Area: Part;
+    type Pile: Part;
+    type Hand: Part;
+    type Proto: Part;
     /// The states of the prototypes, all of them together.
     type Look: Name;
 
@@ -138,19 +153,8 @@ pub trait Game: Sized {
     const COMPUTERS: bool;
 
     /// The plain-data half of the pack, as `sdk/src/manifest.ts` describes it, but
-    /// for the seats, zones and prototypes, which follow. [`json!`] can write it.
+    /// for the seats, zones and prototypes, which describe themselves.
     fn manifest() -> Value;
-
-    /// A seat in the manifest, without its `id`.
-    fn seat(seat: Self::Seat) -> Value;
-
-    /// A grid in the manifest, without its `kind`.
-    fn grid(grid: Self::Grid) -> Value;
-
-    /// An area in the manifest, without its `kind`.
-    fn area(area: Self::Area) -> Value;
-
-    fn prototype(proto: Self::Proto) -> Value;
 
     /// Lays out the table and returns the first state. Runs at the start of every game.
     fn setup(ctx: &SetupCtx<Self>) -> Self::State;

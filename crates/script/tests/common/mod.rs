@@ -32,10 +32,10 @@ fn build(workspace: &str, what: &[&str], module: &str) -> Vec<u8> {
     std::fs::read(release.join(module)).unwrap()
 }
 
-/// The Rust version of Four in a Row.
-pub fn four_in_a_row() -> &'static [u8] {
-    static MODULE: OnceLock<Vec<u8>> = OnceLock::new();
-    MODULE.get_or_init(|| build("games", &["-p", "four-in-a-row"], "four_in_a_row.wasm"))
+/// A game's Rust version, by its folder.
+pub fn game(name: &str) -> Vec<u8> {
+    let module = format!("{}.wasm", name.replace('-', "_"));
+    build("games", &["-p", name], &module)
 }
 
 /// See `crates/sdk/tests/guests/misbehaving.rs`.

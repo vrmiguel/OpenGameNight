@@ -1,10 +1,10 @@
 //! Compares two builds of one pack: a bundled script and a WebAssembly module.
 //!
-//!   cargo run --release -p opentabletop-script --example compare -- speed <pack.js> <pack.wasm>
+//!   cargo run --release -p opentabletop-script --example compare -- speed <pack.js> <pack.wasm> <games>
 //!   cargo run --release -p opentabletop-script --example compare -- rooms <pack> <how many>
 //!   cargo run --release -p opentabletop-script --example compare -- packs <pack> <how many>
 //!
-//! `speed` plays the same games in both, the computer choosing every move at each
+//! `speed` plays that many games in both, the computer choosing every move at each
 //! choice of the pack's `level` option, and times each hook on each position.
 //! `rooms` opens that many rooms, has the computer think once in each, and says
 //! what the process's memory was at each step (as `ps` has it). `packs` reads the
@@ -20,7 +20,6 @@ use serde_json::{Map, Value};
 
 /// Times each hook runs on a position; the fastest counts.
 const TIMES: usize = 7;
-const GAMES: u32 = 6;
 
 fn read(path: &str) -> Program {
     let bytes = std::fs::read(path).unwrap();
@@ -95,7 +94,7 @@ impl Times {
     }
 }
 
-fn speed(script: &str, module: &str) {
+fn speed(script: &str, module: &str, games: u32) {
     let (_, first) = timed(|| read(module));
     let (programs, second) = timed(|| [read(script), read(module)]);
     println!("compiling the module: {first:?} the first time, {second:?} the next");
@@ -118,7 +117,7 @@ fn speed(script: &str, module: &str) {
     let [mut hints, mut act, mut status, mut ui] = [const { Times([vec![], vec![]]) }; 4];
     for chosen in ["easy", "medium", "hard"] {
         let mut bot = Times::default();
-        for seed in 0..GAMES {
+        for seed in 0..games {
             let mut rooms = programs.each_ref().map(|p| room(p, seed, level(chosen)));
             while rooms[0].result().is_none() {
                 let seat = rooms[0].active()[0].clone();
@@ -185,9 +184,9 @@ fn packs(path: &str, count: usize) {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        ["speed", script, module] => speed(script, module),
+        ["speed", script, module, games] => speed(script, module, games.parse().unwrap()),
         ["rooms", pack, count] => rooms(pack, count.parse().unwrap()),
         ["packs", pack, count] => packs(pack, count.parse().unwrap()),
-        _ => panic!("speed <pack.js> <pack.wasm>, or rooms or packs <pack> <how many>"),
+        _ => panic!("speed <pack.js> <pack.wasm> <games>, or rooms or packs <pack> <how many>"),
     }
 }

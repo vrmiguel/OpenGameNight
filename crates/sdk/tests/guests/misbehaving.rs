@@ -3,7 +3,7 @@
 
 use opentabletop_sdk::{
     Action, BotCtx, Filter, Game, HandleCtx, Intent, Location, Name, NoNames, Panel, PanelPlace,
-    Rejection, SetupCtx, Value, ViewCtx, button, export_game, json,
+    Part, Rejection, SetupCtx, Value, ViewCtx, button, export_game, json,
 };
 use serde::{Deserialize, Serialize};
 use std::cell::Cell;
@@ -27,6 +27,24 @@ enum Area {
 #[derive(Clone, Copy, PartialEq, Eq, Name)]
 enum Proto {
     Token,
+}
+
+impl Part for Seat {
+    fn describe(self) -> Value {
+        json!({ "name": "A", "color": "#f00", "side": 0 })
+    }
+}
+
+impl Part for Area {
+    fn describe(self) -> Value {
+        json!({ "at": [0, 0], "size": [20, 10] })
+    }
+}
+
+impl Part for Proto {
+    fn describe(self) -> Value {
+        json!({ "appearance": { "shape": "token", "diameter": 2, "height": 0.5 } })
+    }
 }
 
 #[derive(Deserialize)]
@@ -74,6 +92,8 @@ impl Game for Misbehaving {
     type Seat = Seat;
     type Grid = NoNames;
     type Area = Area;
+    type Pile = NoNames;
+    type Hand = NoNames;
     type Proto = Proto;
     type Look = NoNames;
     type Options = Options;
@@ -91,22 +111,6 @@ impl Game for Misbehaving {
                 "bot": does(&["draw", "spin", "wait"]),
             },
         })
-    }
-
-    fn seat(_: Seat) -> Value {
-        json!({ "name": "A", "color": "#f00", "side": 0 })
-    }
-
-    fn grid(none: NoNames) -> Value {
-        match none {}
-    }
-
-    fn area(_: Area) -> Value {
-        json!({ "at": [0, 0], "size": [20, 10] })
-    }
-
-    fn prototype(_: Proto) -> Value {
-        json!({ "appearance": { "shape": "token", "diameter": 2, "height": 0.5 } })
     }
 
     fn setup(ctx: &SetupCtx<Self>) -> State {

@@ -349,46 +349,101 @@ fn a_view_hook_cannot_change_the_game_behind_the_sdks_back() {
     assert_eq!(message, "only setup and handle can change the game");
 }
 
-// ---------------------------------------------------------------- Four in a Row, twice
+// ---------------------------------------------------------------- games there are twice
 
-const SCRIPT: &str = include_str!("packs/four-in-a-row.js");
+/// A game as a script and as a module.
+struct Twice {
+    programs: [Program; 2],
+    /// Something a player might try, allowed or not.
+    anything: fn(&mut Rng) -> Action,
+}
+
+static FOUR_IN_A_ROW: LazyLock<Twice> = LazyLock::new(|| Twice {
+    programs: [
+        Program::Script(include_str!("packs/four-in-a-row.js").into()),
+        Program::compile(&common::game("four-in-a-row")).unwrap(),
+    ],
+    anything: |random| Action::Move {
+        object: ObjectId(random.int(1, 43) as u32),
+        to: match random.int(0, 3) {
+            0 => Location::free([1.0, 0.0, 20.0]),
+            _ => Location::cell("frame", random.int(0, 6) as i32, 5),
+        },
+    },
+});
+
+static ARCANA: LazyLock<Twice> = LazyLock::new(|| Twice {
+    programs: [
+        Program::Script(include_str!("packs/arcana.js").into()),
+        Program::compile(&common::game("arcana")).unwrap(),
+    ],
+    anything: |random| {
+        const BUTTONS: [&str; 6] = [
+            "call-arcana",
+            "catch-arcana",
+            "take-draw",
+            "keep",
+            "pass",
+            "suit:S",
+        ];
+        const ZONES: [&str; 4] = ["discard", "discard", "stock", "hand-p1"];
+        match random.int(0, 1) {
+            0 => Action::Button {
+                button: (*random.pick(&BUTTONS)).into(),
+            },
+            _ => Action::Move {
+                object: ObjectId(random.int(1, 108) as u32),
+                to: Location::zone_of(*random.pick(&ZONES)),
+            },
+        }
+    },
+});
 
 #[test]
 fn both_versions_have_the_same_manifest() {
-    let rust = Program::compile(common::four_in_a_row()).unwrap();
-    let [script, rust] =
-        [Program::Script(SCRIPT.into()), rust].map(|p| p.start(Limits::default()).unwrap());
-    // Its parts can come in any order, but what's in them is compared as text: there
-    // the order counts too.
-    let parts = |manifest: &Value| -> BTreeMap<String, String> {
-        let parts = manifest.as_object().unwrap().iter();
-        parts.map(|(k, v)| (k.clone(), v.to_string())).collect()
-    };
-    assert_eq!(parts(&rust.manifest_json), parts(&script.manifest_json));
-    assert_eq!(rust.bots, script.bots);
+    for game in [&*FOUR_IN_A_ROW, &*ARCANA] {
+        let [script, rust] = game
+            .programs
+            .each_ref()
+            .map(|p| p.start(Limits::default()).unwrap());
+        // Its parts can come in any order, but what's in them is compared as text:
+        // there the order counts too.
+        let parts = |manifest: &Value| -> BTreeMap<String, String> {
+            let parts = manifest.as_object().unwrap().iter();
+            parts.map(|(k, v)| (k.clone(), v.to_string())).collect()
+        };
+        assert_eq!(parts(&rust.manifest_json), parts(&script.manifest_json));
+        assert_eq!(rust.bots, script.bots);
+    }
 }
 
-/// Plays whole games in both at once, with the computer in both seats but for
-/// now and then a disc dropped anywhere, or a move that isn't allowed.
-fn play_both(level: &str) {
-    let programs = [
-        Program::Script(SCRIPT.into()),
-        Program::compile(common::four_in_a_row()).unwrap(),
-    ];
+/// Plays whole games in both at once, with the computer in every seat but for now
+/// and then another move that's allowed, or something that may well not be.
+fn play_both(game: &Twice, seats: &[&str], options: Value, seeds: u32) {
     // An unoptimised QuickJS needs more time than the server gives it.
     let patient = Limits {
         bot: Duration::from_secs(10),
+        hook: Duration::from_secs(5),
+        view: Duration::from_secs(5),
         ..Limits::default()
     };
-    let mut choices = 0;
-    for seed in 0..4 {
-        let mut anywhere = Rng::new(&Seed::for_tests(1000 + seed), Stream::Game);
-        let mut rooms = programs
-            .each_ref()
-            .map(|p| start(p, patient, seed, json!({ "level": level })).unwrap());
+    let (mut choices, mut refused) = (0, 0);
+    for seed in 0..seeds {
+        let mut random = Rng::new(&Seed::for_tests(1000 + seed), Stream::Game);
+        let mut rooms = game.programs.each_ref().map(|program| {
+            let pack = program.start(patient).unwrap();
+            let rules = pack.rules.map(|r| Box::new(r) as Box<dyn Rules>);
+            let config = RoomConfig {
+                seats: Some(seats.iter().map(|&s| s.into()).collect()),
+                seed: Seed::for_tests(seed),
+                options: options.as_object().unwrap().clone(),
+                ..RoomConfig::default()
+            };
+            Room::new(pack.manifest, rules, config).unwrap()
+        });
         for turn in 0.. {
-            let seat = rooms[0].active()[0].clone();
-            let at = format!("{level}, seed {seed}, turn {turn}");
+            let mut seat = rooms[0].active()[0].clone();
+            let at = format!("{options}, seed {seed}, turn {turn}");
             let mut both = |what: &str, f: &mut dyn FnMut(&mut Room) -> Value| {
                 let [script, rust] = rooms.each_mut().map(f);
                 assert_eq!(rust, script, "{at}: {what}");
@@ -397,36 +452,36 @@ fn play_both(level: &str) {
             let choice = both("the choice", &mut |r| json!(r.bot(&seat).unwrap()));
             choices += 1;
             let mut action: Action = serde_json::from_value(choice).unwrap();
-            let Action::Move { object, to } = &mut action else {
-                panic!("{action:?}")
-            };
-            let object: ObjectId = *object;
-            let hints = both("hints", &mut |r| json!(r.hints(&seat, object).unwrap()));
-            match anywhere.int(0, 9) {
-                0..3 => {
-                    let hints: Vec<Location> = serde_json::from_value(hints).unwrap();
-                    *to = anywhere.pick(&hints).clone();
-                }
-                3 => *to = Location::cell("frame", anywhere.int(0, 6) as i32, 5),
-                4 => *to = Location::free([1.0, 0.0, 20.0]),
-                _ => {}
+            let way = random.int(0, 9);
+            if way == 0 {
+                action = (game.anything)(&mut random);
+                seat = (*random.pick(seats)).into();
             }
-            both("the verdict", &mut |r| {
+            if let Action::Move { object, to } = &mut action {
+                let hints = both("hints", &mut |r| json!(r.hints(&seat, *object).unwrap()));
+                let hints: Vec<Location> = serde_json::from_value(hints).unwrap();
+                if way < 3 && !hints.is_empty() {
+                    *to = random.pick(&hints).clone();
+                }
+            }
+            let verdict = both("the verdict", &mut |r| {
                 let verdict = r.act(&seat, action.clone()).unwrap();
                 json!([
+                    verdict.is_accepted(),
                     format!("{verdict:?}"),
                     r.state(),
                     r.active(),
-                    r.result(),
-                    r.log_for(None),
+                    r.result()
                 ])
             });
-            for viewer in [Some("red"), Some("yellow"), None] {
+            refused += u32::from(verdict[0] == false);
+            for viewer in seats.iter().map(|&s| Some(s)).chain([None]) {
                 both("what they see", &mut |r| {
                     json!([
                         r.view(viewer),
                         r.status(viewer).unwrap(),
-                        r.ui(viewer).unwrap()
+                        r.ui(viewer).unwrap(),
+                        r.log_for(viewer),
                     ])
                 });
             }
@@ -435,28 +490,62 @@ fn play_both(level: &str) {
             }
         }
     }
-    println!("{level}: {choices} choices");
+    println!("{options}: {choices} choices, {refused} things refused");
+    assert!(refused > 0);
 }
 
 #[test]
-fn both_versions_play_the_same_easy_games() {
-    play_both("easy");
+fn four_in_a_row_is_the_same_game_when_easy() {
+    play_both(
+        &FOUR_IN_A_ROW,
+        &["red", "yellow"],
+        json!({ "level": "easy" }),
+        4,
+    );
 }
 
 #[test]
-fn both_versions_play_the_same_medium_games() {
-    play_both("medium");
+fn four_in_a_row_is_the_same_game_when_medium() {
+    play_both(
+        &FOUR_IN_A_ROW,
+        &["red", "yellow"],
+        json!({ "level": "medium" }),
+        4,
+    );
 }
 
 #[test]
-fn both_versions_play_the_same_hard_games() {
-    play_both("hard");
+fn four_in_a_row_is_the_same_game_when_hard() {
+    play_both(
+        &FOUR_IN_A_ROW,
+        &["red", "yellow"],
+        json!({ "level": "hard" }),
+        4,
+    );
+}
+
+#[test]
+fn arcana_is_the_same_game_when_easy() {
+    let options = json!({ "level": "easy", "stacking": "off" });
+    play_both(&ARCANA, &["p1", "p2", "p3", "p4"], options, 4);
+}
+
+#[test]
+fn arcana_is_the_same_game_when_medium() {
+    let options = json!({ "level": "medium", "stacking": "on" });
+    play_both(&ARCANA, &["p1", "p2", "p3"], options, 4);
+}
+
+/// Fewer, as the script thinks hard; the replays have more of it.
+#[test]
+fn arcana_is_the_same_game_when_hard() {
+    let options = json!({ "level": "hard", "stacking": "off" });
+    play_both(&ARCANA, &["p2", "p4"], options, 1);
 }
 
 #[test]
 fn options_reach_the_pack() {
     let bad: Map<String, Value> = Map::from_iter([("level".into(), json!("unheard of"))]);
-    let pack = Program::compile(common::four_in_a_row()).unwrap();
-    let pack = pack.start(Limits::default()).unwrap();
+    let pack = FOUR_IN_A_ROW.programs[1].start(Limits::default()).unwrap();
     assert!(pack.manifest.options_with_defaults(&bad).is_err());
 }

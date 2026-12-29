@@ -11,7 +11,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::names::Name;
+use crate::names::{Name, Part};
 use crate::types::{Filter, GameRecord, GameResult, Location, Object, SpawnOptions, by_seat};
 use crate::{Game, Rejection, abi};
 
@@ -30,6 +30,12 @@ fn call<T: DeserializeOwned>(op: &str, args: impl Serialize) -> T {
 #[track_caller]
 fn object<G: Game>(op: &str, args: impl Serialize) -> Object<G> {
     call::<engine::ObjectView>(op, args).into()
+}
+
+#[track_caller]
+fn objects<G: Game>(op: &str, args: impl Serialize) -> Vec<Object<G>> {
+    let found: Vec<engine::ObjectView> = call(op, args);
+    found.into_iter().map(Into::into).collect()
 }
 
 /// What every hook can read; contexts deref to it.
@@ -74,8 +80,25 @@ impl<G: Game> SeenTable<G> {
 
     #[track_caller]
     pub fn objects(&self, filter: &Filter<G>) -> Vec<Object<G>> {
-        let found: Vec<engine::ObjectView> = call("objects", (filter.to_engine(),));
-        found.into_iter().map(Into::into).collect()
+        objects("objects", (filter.to_engine(),))
+    }
+
+    /// What's in a pile, the bottom one first: its top is the last.
+    #[track_caller]
+    pub fn pile(&self, pile: G::Pile) -> Vec<Object<G>> {
+        objects("pile", (pile,))
+    }
+
+    /// What's in a hand, in its order.
+    #[track_caller]
+    pub fn hand(&self, hand: G::Hand) -> Vec<Object<G>> {
+        objects("pile", (hand,))
+    }
+
+    /// What's in an area, in the order it arrived in.
+    #[track_caller]
+    pub fn area(&self, area: G::Area) -> Vec<Object<G>> {
+        objects("pile", (area,))
     }
 
     #[track_caller]
@@ -146,6 +169,12 @@ impl<G: Game> Table<G> {
     #[track_caller]
     pub fn set_state(&self, id: ObjectId, state: G::Look) -> Object<G> {
         object("setState", (id, state))
+    }
+
+    /// Reorders a pile with the room's random numbers.
+    #[track_caller]
+    pub fn shuffle(&self, pile: G::Pile) {
+        call("shuffle", (pile,))
     }
 }
 
@@ -239,6 +268,12 @@ impl<G: Game> HandleCtx<G> {
         call("log", (text.as_ref(), ()))
     }
 
+    /// A line in the log that only these seats see.
+    #[track_caller]
+    pub fn log_to(&self, seats: &[G::Seat], text: impl AsRef<str>) {
+        call("log", (text.as_ref(), seats))
+    }
+
     /// Ends the game, or with `next` this game of the match.
     #[track_caller]
     pub fn end(&self, result: GameResult<G>) {
@@ -299,18 +334,22 @@ fn manifest<G: Game>() -> Value {
         map.into()
     }
 
-    let seats = G::Seat::ALL.iter().map(|&s| with("id", s.id(), G::seat(s)));
-    let prototypes = G::Proto::ALL.iter().map(|&p| (p.id(), G::prototype(p)));
-    let grids = G::Grid::ALL
-        .iter()
-        .map(|&g| (g.id(), with("kind", "grid", G::grid(g))));
-    let areas = G::Area::ALL
-        .iter()
-        .map(|&a| (a.id(), with("kind", "area", G::area(a))));
+    fn zones<Z: Part>(kind: &str) -> impl Iterator<Item = (&'static str, Value)> {
+        let zones = Z::ALL.iter();
+        zones.map(move |zone| (zone.id(), with("kind", kind, zone.describe())))
+    }
+
+    let seats = G::Seat::ALL.iter();
+    let seats = seats.map(|seat| with("id", seat.id(), seat.describe()));
+    let prototypes = G::Proto::ALL.iter().map(|p| (p.id(), p.describe()));
+    let all = zones::<G::Grid>("grid")
+        .chain(zones::<G::Area>("area"))
+        .chain(zones::<G::Pile>("pile"))
+        .chain(zones::<G::Hand>("hand"));
     let mut zones = Map::new();
-    for (id, zone) in grids.chain(areas) {
+    for (id, zone) in all {
         let twice = zones.insert(id.to_owned(), zone).is_some();
-        assert!(!twice, "a grid and an area are both called {id:?}");
+        assert!(!twice, "two zones are both called {id:?}");
     }
 
     let mut manifest = object(G::manifest());
@@ -445,12 +484,56 @@ mod tests {
         SixSided,
     }
 
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, crate::Name)]
+    enum Pile {
+        Deck,
+    }
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, crate::Name)]
+    enum Hand {
+        #[name("hand-{0}")]
+        Of(Seat),
+    }
+
+    impl Part for Seat {
+        fn describe(self) -> Value {
+            json!({ "name": format!("{self:?}") })
+        }
+    }
+    impl Part for Board {
+        fn describe(self) -> Value {
+            json!({ "cols": 3 })
+        }
+    }
+    impl Part for Area {
+        fn describe(self) -> Value {
+            json!({ "size": [1, 2] })
+        }
+    }
+    impl Part for Pile {
+        fn describe(self) -> Value {
+            json!({ "faces": "down" })
+        }
+    }
+    impl Part for Hand {
+        fn describe(self) -> Value {
+            let Hand::Of(owner) = self;
+            json!({ "owner": owner })
+        }
+    }
+    impl Part for Proto {
+        fn describe(self) -> Value {
+            json!({ "fixed": true })
+        }
+    }
+
     struct Pack;
 
     impl Game for Pack {
         type Seat = Seat;
         type Grid = Board;
         type Area = Area;
+        type Pile = Pile;
+        type Hand = Hand;
         type Proto = Proto;
         type Look = NoNames;
         type Options = Value;
@@ -459,20 +542,6 @@ mod tests {
 
         fn manifest() -> Value {
             json!({ "name": "Pack" })
-        }
-        fn seat(seat: Seat) -> Value {
-            json!({ "name": format!("{seat:?}") })
-        }
-        fn grid(grid: Board) -> Value {
-            match grid {
-                Board::MainBoard => json!({ "cols": 3 }),
-            }
-        }
-        fn area(_: Area) -> Value {
-            json!({ "size": [1, 2] })
-        }
-        fn prototype(_: Proto) -> Value {
-            json!({ "fixed": true })
         }
         fn setup(_: &SetupCtx<Self>) -> Value {
             json!({})
@@ -488,6 +557,9 @@ mod tests {
             "zones": {
                 "main-board": { "kind": "grid", "cols": 3 },
                 "tray": { "kind": "area", "size": [1, 2] },
+                "deck": { "kind": "pile", "faces": "down" },
+                "hand-red": { "kind": "hand", "owner": "red" },
+                "hand-blue": { "kind": "hand", "owner": "blue" },
             },
         });
         assert_eq!(manifest::<Pack>().to_string(), expected.to_string());
@@ -499,6 +571,9 @@ mod tests {
             json!({ "zone": "main-board", "cell": { "col": 1, "row": 2 } }),
             json!({ "zone": "tray", "index": 3 }),
             json!({ "zone": "tray" }),
+            json!({ "zone": "deck", "index": 0 }),
+            json!({ "zone": "deck" }),
+            json!({ "zone": "hand-blue", "index": 1 }),
             json!({ "free": [1.0, 0.0, -2.5], "turn": 90.0 }),
         ] {
             let location: Location<Pack> = serde_json::from_value(at.clone()).unwrap();
@@ -520,9 +595,9 @@ mod tests {
         assert_eq!(seat, Seat::Blue);
         assert!(matches!(
             from,
-            Location::Index {
+            Location::Area {
                 area: Area::Tray,
-                index: 0
+                index: Some(0)
             }
         ));
         assert!(matches!(
@@ -581,6 +656,45 @@ mod tests {
             serde_json::to_value(result.into_engine()).unwrap(),
             json!({ "winners": ["red"], "reason": "", "points": { "red": 1.0 } })
         );
+    }
+
+    #[test]
+    fn names_made_of_others_are_there_in_order() {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, crate::Name)]
+        enum Card {
+            Joker,
+            #[name("{1}_{0}")]
+            Of(Seat, Board),
+            #[name("{0}!")]
+            Loud(Seat),
+        }
+        let ids: Vec<_> = Card::ALL.iter().map(|c| c.id()).collect();
+        assert_eq!(
+            ids,
+            [
+                "joker",
+                "main-board_red",
+                "main-board_blue",
+                "red!",
+                "blue!"
+            ]
+        );
+        for &card in Card::ALL {
+            assert_eq!(Card::from_id(card.id()), Some(card));
+        }
+        assert_eq!(Card::from_id("red"), None);
+    }
+
+    #[test]
+    #[should_panic(expected = "two names are both \"red\"")]
+    fn names_made_of_others_that_are_alike_are_a_fault() {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, crate::Name)]
+        enum Disc {
+            Red,
+            #[name("{0}")]
+            Of(Seat),
+        }
+        Disc::Red.id();
     }
 
     #[test]

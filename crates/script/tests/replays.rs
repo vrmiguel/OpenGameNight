@@ -312,15 +312,27 @@ fn every_replay_plays_the_same_on_the_engine() {
     }
 }
 
-/// The game in Rust is the same game, so its recording is the same one.
+/// The game in Rust is the same game, so its recordings are the same ones.
+fn plays_the_same_in_rust(game: &str, recordings: &[&str]) {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/replays");
+    let program = Program::compile(&common::game(game)).unwrap();
+    for recording in recordings {
+        let (name, replay) = read(&dir.join(format!("{recording}.json")));
+        assert_eq!(replay.pack, game);
+        let choices = replay.steps.iter().filter(|s| s.bot.is_some()).count();
+        assert!(choices > 10, "the computer chose {choices} times");
+        report(play(format!("{name} in Rust"), replay, &program));
+    }
+}
+
 #[test]
 fn four_in_a_row_in_rust_plays_its_replay_the_same() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/replays");
-    let (name, replay) = read(&dir.join("four-in-a-row.json"));
-    let choices = replay.steps.iter().filter(|s| s.bot.is_some()).count();
-    assert!(choices > 10, "the computer chose {choices} times");
-    let program = Program::compile(common::four_in_a_row()).unwrap();
-    report(play(format!("{name} in Rust"), replay, &program));
+    plays_the_same_in_rust("four-in-a-row", &["four-in-a-row"]);
+}
+
+#[test]
+fn arcana_in_rust_plays_its_replays_the_same() {
+    plays_the_same_in_rust("arcana", &["arcana", "arcana-stacking"]);
 }
 
 fn report(timings: Timings) {

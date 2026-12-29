@@ -11,19 +11,34 @@ use serde::{Deserialize, Serialize};
 use crate::Game;
 use crate::names::{Name, known};
 
-/// Where an object is, or where it should go.
+/// Where an object is, or where it should go. Where there's an `index`, 0 is the
+/// bottom, or the first; without one, it goes on top, or at the end.
 #[derive(Serialize, Deserialize)]
 #[serde(from = "engine::Location", into = "engine::Location", bound = "")]
 pub enum Location<G: Game> {
     /// A cell of a grid.
-    Cell { grid: G::Grid, cell: Cell },
-    /// A place in an area; 0 is the first.
-    Index { area: G::Area, index: usize },
+    Cell {
+        grid: G::Grid,
+        cell: Cell,
+    },
+    Area {
+        area: G::Area,
+        index: Option<usize>,
+    },
+    Pile {
+        pile: G::Pile,
+        index: Option<usize>,
+    },
+    Hand {
+        hand: G::Hand,
+        index: Option<usize>,
+    },
     /// Anywhere else on the table, in centimetres; `turn`, if given, is how it's
     /// turned, in degrees clockwise seen from above.
-    Free { free: [f64; 3], turn: Option<f64> },
-    /// Anywhere in an area.
-    Area { area: G::Area },
+    Free {
+        free: [f64; 3],
+        turn: Option<f64>,
+    },
 }
 
 impl<G: Game> Location<G> {
@@ -32,12 +47,50 @@ impl<G: Game> Location<G> {
     }
 
     pub fn area(area: G::Area) -> Self {
-        Location::Area { area }
+        Location::Area { area, index: None }
+    }
+
+    /// The top of a pile.
+    pub fn pile(pile: G::Pile) -> Self {
+        Location::Pile { pile, index: None }
+    }
+
+    /// The end of a hand.
+    pub fn hand(hand: G::Hand) -> Self {
+        Location::Hand { hand, index: None }
     }
 
     /// Anywhere on the table, turned as whoever puts it there likes.
     pub fn free(free: [f64; 3]) -> Self {
         Location::Free { free, turn: None }
+    }
+
+    /// The pile it's in, wherever in it.
+    pub fn in_pile(&self) -> Option<G::Pile> {
+        match *self {
+            Location::Pile { pile, .. } => Some(pile),
+            _ => None,
+        }
+    }
+
+    /// The hand it's in, wherever in it.
+    pub fn in_hand(&self) -> Option<G::Hand> {
+        match *self {
+            Location::Hand { hand, .. } => Some(hand),
+            _ => None,
+        }
+    }
+
+    /// Any zone but a grid.
+    fn list(zone: &str, index: Option<usize>) -> Self {
+        if let Some(area) = Name::from_id(zone) {
+            Location::Area { area, index }
+        } else if let Some(pile) = Name::from_id(zone) {
+            Location::Pile { pile, index }
+        } else {
+            let hand = known(zone);
+            Location::Hand { hand, index }
+        }
     }
 }
 
@@ -54,26 +107,28 @@ impl<G: Game> From<engine::Location> for Location<G> {
     fn from(from: engine::Location) -> Self {
         match from {
             engine::Location::Cell { zone, cell } => Location::cell(known(&zone), cell),
-            engine::Location::Index { zone, index } => Location::Index {
-                area: known(&zone),
-                index,
-            },
+            engine::Location::Index { zone, index } => Location::list(&zone, Some(index)),
             engine::Location::Free { free, turn } => Location::Free { free, turn },
-            engine::Location::Zone { zone } => Location::area(known(&zone)),
+            engine::Location::Zone { zone } => Location::list(&zone, None),
         }
     }
 }
 
 impl<G: Game> From<Location<G>> for engine::Location {
     fn from(from: Location<G>) -> Self {
-        match from {
-            Location::Cell { grid, cell } => engine::Location::Cell {
-                zone: grid.id().into(),
-                cell,
-            },
-            Location::Index { area, index } => engine::Location::index(area.id(), index),
-            Location::Free { free, turn } => engine::Location::Free { free, turn },
-            Location::Area { area } => engine::Location::zone_of(area.id()),
+        let (zone, index) = match from {
+            Location::Cell { grid, cell } => {
+                let zone = grid.id().into();
+                return engine::Location::Cell { zone, cell };
+            }
+            Location::Free { free, turn } => return engine::Location::Free { free, turn },
+            Location::Area { area, index } => (area.id(), index),
+            Location::Pile { pile, index } => (pile.id(), index),
+            Location::Hand { hand, index } => (hand.id(), index),
+        };
+        match index {
+            Some(index) => engine::Location::index(zone, index),
+            None => engine::Location::zone_of(zone),
         }
     }
 }
@@ -149,6 +204,16 @@ impl<G: Game> Filter<G> {
 
     pub fn area(self, area: G::Area) -> Self {
         let zone = Some(area.id());
+        Filter { zone, ..self }
+    }
+
+    pub fn pile(self, pile: G::Pile) -> Self {
+        let zone = Some(pile.id());
+        Filter { zone, ..self }
+    }
+
+    pub fn hand(self, hand: G::Hand) -> Self {
+        let zone = Some(hand.id());
         Filter { zone, ..self }
     }
 

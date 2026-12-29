@@ -4,9 +4,9 @@
 mod think;
 
 use opentabletop_sdk::{
-    Action, BotCtx, Cell, Filter, Game, GameResult, HandleCtx, Intent, Location, Name, ObjectId,
-    Panel, PanelPlace, Rejection, SetupCtx, SpawnOptions, Tone, UiNode, Value, ViewCtx,
-    export_game, json,
+    Action, BotCtx, Cell, Filter, Game, GameResult, HandleCtx, Intent, Location, Name, NoNames,
+    ObjectId, Panel, PanelPlace, Part, Rejection, SetupCtx, SpawnOptions, Tone, Value, ViewCtx,
+    export_game, json, text_in,
 };
 use serde::{Deserialize, Serialize};
 use think::{COLS, Hole, Holes, Level, ROWS};
@@ -24,42 +24,6 @@ enum Seat {
     Yellow,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Name)]
-enum Grid {
-    Frame,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Name)]
-enum Area {
-    RedDiscs,
-    YellowDiscs,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Name)]
-enum Proto {
-    Frame,
-    RedDisc,
-    YellowDisc,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Name)]
-enum Look {
-    Disc,
-    Won,
-}
-
-#[derive(Deserialize)]
-struct Options {
-    level: Level,
-}
-
-#[derive(Serialize, Deserialize)]
-struct State {
-    turn: Seat,
-}
-
-type SeenTable = opentabletop_sdk::SeenTable<FourInARow>;
-
 impl Seat {
     fn name(self) -> &'static str {
         match self {
@@ -74,20 +38,90 @@ impl Seat {
             Seat::Yellow => Seat::Red,
         }
     }
+}
 
-    fn disc(self) -> Proto {
+impl Part for Seat {
+    fn describe(self) -> Value {
+        let color = match self {
+            Seat::Red => "#d23a32",
+            Seat::Yellow => "#e8b923",
+        };
+        // Both players sit in front of the frame.
+        json!({ "name": self.name(), "color": color, "side": 0 })
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Name)]
+enum Grid {
+    Frame,
+}
+
+impl Part for Grid {
+    fn describe(self) -> Value {
+        let supplies = Seat::ALL.iter().map(|&s| (s.id(), Area::Discs(s).id()));
+        // The holes of the frame, row 0 at the bottom, above its 2 cm border.
+        json!({
+            "upright": true,
+            "elevation": 2,
+            "at": [0, -4],
+            "cols": COLS,
+            "rows": ROWS,
+            "cell": CELL,
+            // On your turn, point at a column and click: your next disc falls in.
+            "drop": Value::from_iter(supplies),
+        })
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Name)]
+enum Area {
+    #[name("{0}-discs")]
+    Discs(Seat),
+}
+
+impl Part for Area {
+    fn describe(self) -> Value {
+        // In front of the frame, where both players can reach them.
+        let x = match self {
+            Area::Discs(Seat::Red) => -10.5,
+            Area::Discs(Seat::Yellow) => 10.5,
+        };
+        json!({ "at": [x, 12], "size": [18, 12] })
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Name)]
+enum Proto {
+    Frame,
+    #[name("{0}-disc")]
+    Disc(Seat),
+}
+
+impl Part for Proto {
+    fn describe(self) -> Value {
         match self {
-            Seat::Red => Proto::RedDisc,
-            Seat::Yellow => Proto::YellowDisc,
+            Proto::Frame => json!({
+                // Standing, with a 2 cm border round the holes; thick enough to hold a disc.
+                "appearance": {
+                    "shape": "board",
+                    "size": [COLS * CELL + 4, ROWS * CELL + 4],
+                    "thickness": 1.4,
+                    "image": "frame",
+                    "color": "#2456b0",
+                    "upright": true,
+                },
+                "fixed": true,
+            }),
+            Proto::Disc(Seat::Red) => disc("#d23a32", "red", "red-won"),
+            Proto::Disc(Seat::Yellow) => disc("#f0c23a", "yellow", "yellow-won"),
         }
     }
+}
 
-    fn supply(self) -> Area {
-        match self {
-            Seat::Red => Area::RedDiscs,
-            Seat::Yellow => Area::YellowDiscs,
-        }
-    }
+#[derive(Clone, Copy, PartialEq, Eq, Name)]
+enum Look {
+    Disc,
+    Won,
 }
 
 fn disc(color: &str, image: &str, win: &str) -> Value {
@@ -102,6 +136,18 @@ fn disc(color: &str, image: &str, win: &str) -> Value {
 fn image(path: &str) -> Value {
     json!({ "kind": "image", "path": path })
 }
+
+#[derive(Deserialize)]
+struct Options {
+    level: Level,
+}
+
+#[derive(Serialize, Deserialize)]
+struct State {
+    turn: Seat,
+}
+
+type SeenTable = opentabletop_sdk::SeenTable<FourInARow>;
 
 // ---------------------------------------------------------------- the frame
 
@@ -147,14 +193,6 @@ fn line(discs: &Discs, at: Cell, seat: Seat) -> Option<Vec<Cell>> {
     })
 }
 
-fn text(text: &str, tone: Tone) -> UiNode {
-    UiNode::Text {
-        text: text.into(),
-        tone: Some(tone),
-        short: None,
-    }
-}
-
 // ---------------------------------------------------------------- the game
 
 struct FourInARow;
@@ -165,6 +203,8 @@ impl Game for FourInARow {
     type Seat = Seat;
     type Grid = Grid;
     type Area = Area;
+    type Pile = NoNames;
+    type Hand = NoNames;
     type Proto = Proto;
     type Look = Look;
     type Options = Options;
@@ -197,71 +237,16 @@ impl Game for FourInARow {
         })
     }
 
-    fn seat(seat: Seat) -> Value {
-        let color = match seat {
-            Seat::Red => "#d23a32",
-            Seat::Yellow => "#e8b923",
-        };
-        // Both players sit in front of the frame.
-        json!({ "name": seat.name(), "color": color, "side": 0 })
-    }
-
-    fn grid(grid: Grid) -> Value {
-        match grid {
-            // The holes of the frame, row 0 at the bottom, above its 2 cm border.
-            Grid::Frame => json!({
-                "upright": true,
-                "elevation": 2,
-                "at": [0, -4],
-                "cols": COLS,
-                "rows": ROWS,
-                "cell": CELL,
-                // On your turn, point at a column and click: your next disc falls in.
-                "drop": {
-                    (Seat::Red.id()): Seat::Red.supply(),
-                    (Seat::Yellow.id()): Seat::Yellow.supply(),
-                },
-            }),
-        }
-    }
-
-    fn area(area: Area) -> Value {
-        // In front of the frame, where both players can reach them.
-        match area {
-            Area::RedDiscs => json!({ "at": [-10.5, 12], "size": [18, 12] }),
-            Area::YellowDiscs => json!({ "at": [10.5, 12], "size": [18, 12] }),
-        }
-    }
-
-    fn prototype(proto: Proto) -> Value {
-        match proto {
-            Proto::Frame => json!({
-                // Standing, with a 2 cm border round the holes; thick enough to hold a disc.
-                "appearance": {
-                    "shape": "board",
-                    "size": [COLS * CELL + 4, ROWS * CELL + 4],
-                    "thickness": 1.4,
-                    "image": "frame",
-                    "color": "#2456b0",
-                    "upright": true,
-                },
-                "fixed": true,
-            }),
-            Proto::RedDisc => disc("#d23a32", "red", "red-won"),
-            Proto::YellowDisc => disc("#f0c23a", "yellow", "yellow-won"),
-        }
-    }
-
     fn setup(ctx: &SetupCtx<Self>) -> State {
         for &seat in Seat::ALL {
-            let supply = Location::area(seat.supply());
+            let supply = Location::area(Area::Discs(seat));
             let options = SpawnOptions {
                 owner: Some(seat),
                 state: Some(Look::Disc),
                 ..Default::default()
             };
             for _ in 0..DISCS {
-                ctx.table.spawn(seat.disc(), supply, &options);
+                ctx.table.spawn(Proto::Disc(seat), supply, &options);
             }
         }
         ctx.set_active(&[Seat::Red]);
@@ -357,7 +342,7 @@ impl Game for FourInARow {
             })
         });
         let col = think::choose(&holes, ctx.options.level, &ctx.random);
-        let discs = ctx.table.objects(&Filter::new().area(seat.supply()));
+        let discs = ctx.table.objects(&Filter::new().area(Area::Discs(seat)));
         let disc = ctx.random.pick(&discs);
         let at = landing(&ctx.table, col)?;
         Some(Action::Move {
@@ -387,16 +372,16 @@ impl Game for FourInARow {
             place: PanelPlace::Right,
             pinned: false,
             body: vec![
-                text(
-                    "Take turns dropping a disc into a column. It falls to the lowest empty hole.",
+                text_in(
                     Tone::Muted,
+                    "Take turns dropping a disc into a column. It falls to the lowest empty hole.",
                 ),
-                text(
-                    "Get four of your discs in a line, across, up or diagonally, to win.",
+                text_in(
                     Tone::Strong,
+                    "Get four of your discs in a line, across, up or diagonally, to win.",
                 ),
-                text("If the frame fills up first, it's a draw.", Tone::Muted),
-                text(ABOUT, Tone::Muted),
+                text_in(Tone::Muted, "If the frame fills up first, it's a draw."),
+                text_in(Tone::Muted, ABOUT),
             ],
         }]
     }

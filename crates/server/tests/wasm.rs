@@ -45,7 +45,11 @@ async fn play(server: &TestServer) -> Vec<String> {
 async fn a_folder_with_a_compiled_pack_is_served_and_played_in_two_rooms_at_once() {
     let folder = std::env::temp_dir().join(format!("opentabletop-wasm-{}", std::process::id()));
     std::fs::create_dir_all(folder.join("four-in-a-row")).unwrap();
-    std::fs::write(folder.join("four-in-a-row.wasm"), modules::four_in_a_row()).unwrap();
+    std::fs::write(
+        folder.join("four-in-a-row.wasm"),
+        modules::game("four-in-a-row"),
+    )
+    .unwrap();
     let red = "four-in-a-row/red.svg";
     std::fs::copy(packs_folder().join(red), folder.join(red)).unwrap();
     let packs = Packs::from_folder(&folder, settings().script).unwrap();
