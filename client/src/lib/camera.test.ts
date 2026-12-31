@@ -217,6 +217,22 @@ test("where the camera follows the turn, everyone looks at that seat's box from 
   }
 });
 
+test("on a phone upright, the box looked at is in the middle of the screen, or as near it as panels leave free", () => {
+  const table = riskyFor(["p1", "p2"]);
+  const [width, height] = [390, 844];
+  for (const { focus } of table.manifest.seats) {
+    assert.ok(focus && typeof focus === "object");
+    for (const [top, bottom, middle] of [[92, 200, true], [92, 440, false]] as const) {
+      const look: Framing = closeUp(table, focus, 0, width / height, "tall", { top: top / height, right: 0, bottom: bottom / height });
+      const ups: number[] = cornersOf(focus).map((corner) => onScreen(look, width / height, corner).y);
+      const [low, high] = [Math.min(...ups), Math.max(...ups)];
+      if (middle) assert.ok(Math.abs(low + high) < 0.01, `from ${low} to ${high}`);
+      else assert.ok(low + high > 0.01, `moved up, clear of the panels: from ${low} to ${high}`);
+      assert.ok(low > (2 * bottom) / height - 1 && high < 1 - (2 * top) / height, `clear of the panels: from ${low} to ${high}`);
+    }
+  }
+});
+
 test("Risky Dice's whole table shows the boxes that are there, from every seat", () => {
   for (const seats of RISKY) {
     const table = riskyFor(seats);
