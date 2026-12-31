@@ -156,6 +156,8 @@ test("a part of the table fits in what panels leave free, as large as it can be"
       return { x: ((p.x + 1) * width) / 2 - right / 2, y: ((1 - p.y) * height) / 2 };
     });
     for (const { x, y } of seen) assert.ok(x > 0 && x < width - right && y > top && y < height - bottom, `${name}: ${x}, ${y}`);
+    // Its near edge is at the bottom of that, but for a small gap.
+    assert.ok(Math.abs(seen[2]!.y - (height * 0.975 - bottom)) < 1, `${name}: its near edge at ${seen[2]!.y}`);
     const wide = (seen[3]!.x - seen[2]!.x) / (width - right);
     const high = (seen[2]!.y - seen[0]!.y) / (height - top - bottom);
     assert.ok(wide > 0.9 || high > 0.85, `${name}: ${wide} by ${high} of what's free`);
