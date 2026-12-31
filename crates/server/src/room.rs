@@ -704,6 +704,10 @@ impl RoomTask {
             return Err(Refusal::NotNow);
         }
         if let Some(m) = self.members.get_mut(&member) {
+            // Whoever takes over a seat plays the game under their own name.
+            if let (true, Some(game), Some(seat)) = (playing, &mut self.game, &seat) {
+                game.room.set_player(seat, m.nickname.clone());
+            }
             m.seat = seat;
         }
         self.members_changed = true;
