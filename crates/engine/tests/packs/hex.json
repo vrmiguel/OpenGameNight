@@ -4,20 +4,6 @@
   "about": "Invented by Piet Hein in 1942, and again by John Nash a few years later.",
   "version": "0.1.0",
   "sdk": 0,
-  "seats": [
-    {
-      "id": "red",
-      "name": "Red",
-      "color": "#d23a32",
-      "side": 0
-    },
-    {
-      "id": "blue",
-      "name": "Blue",
-      "color": "#2f6fd0",
-      "side": 180
-    }
-  ],
   "table": {
     "size": [
       66,
@@ -58,6 +44,51 @@
       "path": "blue-won.svg"
     }
   },
+  "objects": [
+    {
+      "proto": "board",
+      "at": {
+        "free": [
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  ],
+  "options": {
+    "swap": {
+      "label": "Swap rule",
+      "choices": [
+        "on",
+        "off"
+      ],
+      "default": "on"
+    },
+    "level": {
+      "label": "How well the computer plays",
+      "choices": [
+        "easy",
+        "medium",
+        "hard"
+      ],
+      "default": "medium"
+    }
+  },
+  "seats": [
+    {
+      "id": "red",
+      "name": "Red",
+      "color": "#d23a32",
+      "side": 0
+    },
+    {
+      "id": "blue",
+      "name": "Blue",
+      "color": "#2f6fd0",
+      "side": 180
+    }
+  ],
   "prototypes": {
     "board": {
       "appearance": {
@@ -161,37 +192,6 @@
         5
       ],
       "rotation": 180
-    }
-  },
-  "objects": [
-    {
-      "proto": "board",
-      "at": {
-        "free": [
-          0,
-          0,
-          0
-        ]
-      }
-    }
-  ],
-  "options": {
-    "swap": {
-      "label": "Swap rule",
-      "choices": [
-        "on",
-        "off"
-      ],
-      "default": "on"
-    },
-    "level": {
-      "label": "How well the computer plays",
-      "choices": [
-        "easy",
-        "medium",
-        "hard"
-      ],
-      "default": "medium"
     }
   }
 }

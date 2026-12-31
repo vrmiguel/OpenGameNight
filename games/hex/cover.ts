@@ -2,11 +2,15 @@
 
 import type { Cover } from "../../sdk/testing/cover.ts";
 import { harness } from "../../sdk/testing/harness.ts";
-import game from "./game.ts";
+import { rustGame } from "../../scripts/rust.ts";
+
+const game = rustGame("hex");
 
 export default {
   play() {
-    const h = harness(game, { seed: 3, options: { swap: "off", level: "hard" } });
+    // The types can't tell which options a game in Rust has.
+    const options = { swap: "off", level: "hard" } as never;
+    const h = harness(game, { seed: 3, options });
     for (let stone = 0; stone < 34; stone++) {
       const seat = h.active[0]!;
       const move = h.bot(seat);

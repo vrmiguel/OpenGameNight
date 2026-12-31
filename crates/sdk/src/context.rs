@@ -273,6 +273,13 @@ impl<G: Game> HandleCtx<G> {
         Err(Rejection(reason.into()))
     }
 
+    /// The acting player may take this action back, until someone else acts, an action
+    /// that isn't provisional happens, the game ends, or anything is revealed.
+    #[track_caller]
+    pub fn provisional(&self) {
+        call("provisional", ())
+    }
+
     /// A line in the game log.
     #[track_caller]
     pub fn log(&self, text: impl AsRef<str>) {

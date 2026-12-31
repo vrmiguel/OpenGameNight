@@ -33,7 +33,10 @@
 //!   value;
 //! - on a grid: everything in a cell (there's only the top one);
 //! - in `setup` and `handle`: reading back `active` and `result`;
-//! - take-backs and `ctx.debug`;
+//! - in panels: helpers for fields, dice, players and quiet buttons (write the
+//!   [`UiNode`] itself), and any way to give a field a choice or a player a note;
+//! - the helpers `cellName`, `zoneOf` and `nextSeat`;
+//! - `ctx.debug`;
 //! - packs without rules.
 //!
 //! ```
@@ -133,6 +136,28 @@ pub use ui::{
 pub use names::{Texts, read_name};
 #[doc(hidden)]
 pub use serde;
+
+/// The six cells around a cell of a hex grid, going round: right, then up-right
+/// (toward row - 1) and so on. Some may be off the grid; check [`Grid::usable`].
+///
+/// ```
+/// # use opentabletop_sdk::{Cell, hex_neighbours};
+/// // Odd rows sit half a cell toward higher columns.
+/// assert_eq!(hex_neighbours(Cell::new(3, 2))[1], Cell::new(3, 1));
+/// assert_eq!(hex_neighbours(Cell::new(3, 1))[1], Cell::new(4, 0));
+/// ```
+pub fn hex_neighbours(cell: Cell) -> [Cell; 6] {
+    let odd = cell.row & 1;
+    [
+        (1, 0),
+        (odd, -1),
+        (odd - 1, -1),
+        (-1, 0),
+        (odd - 1, 1),
+        (odd, 1),
+    ]
+    .map(|(col, row)| cell.shifted(Cell::new(col, row)))
+}
 
 /// Why an action is refused; made by [`HandleCtx::reject`].
 #[derive(Debug)]

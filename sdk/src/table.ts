@@ -6,8 +6,9 @@
 // objects whose face the seat can't see are there, where they are, but with no
 // prototype, state or value. So a panel can't leak a card by accident.
 //
-// Views (GridView, PileView) are live: they always read the current table.
-// TableObjects are snapshots. Commands that change an object return its new snapshot.
+// A GridView is live: it always reads the current table. A PileView is a snapshot of
+// what was in the pile when `pile` was called, and TableObjects are snapshots too.
+// Commands that change an object return its new snapshot.
 
 import type { Cell, Location, Names } from "./manifest.ts";
 

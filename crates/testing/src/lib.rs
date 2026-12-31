@@ -94,6 +94,12 @@ impl Harness {
         self.act(seat, Action::Button { button })
     }
 
+    /// Takes back `seat`'s last action, if it still can be.
+    pub fn undo(&mut self, seat: &str) -> Result<(), String> {
+        let verdict = self.room.undo(seat);
+        verdict.reason().map_or(Ok(()), |why| Err(why.into()))
+    }
+
     /// Lets time pass; timers that run out on the way do.
     pub fn wait(&mut self, ms: u64) {
         self.room.advance_to(self.room.now() + ms).unwrap();

@@ -578,6 +578,22 @@ fn play_both(
                     ]))
                 });
             }
+            // Sometimes a move is taken back, if it can be.
+            let may_undo = both("who may take it back", &mut |r| {
+                Ok(json!(r.can_undo(&seat)))
+            });
+            if may_undo == json!(true) && random.int(0, 9) == 0 {
+                both("taking it back", &mut |r| {
+                    let verdict = r.undo(&seat);
+                    Ok(json!([
+                        verdict.reason(),
+                        r.state(),
+                        r.active(),
+                        r.view(Some(&seat))
+                    ]))
+                });
+                *played.done.entry("take back".into()).or_default() += 1;
+            }
             if let Some(result) = rooms[0].result() {
                 let end = match result.winners.is_empty() {
                     true => "end in a draw",

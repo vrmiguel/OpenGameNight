@@ -8,6 +8,7 @@ resolver = "3"
 members = [
   "checkers",
   "four-in-a-row",
+  "hex",
   # Those still in TypeScript too.
   "*/rust",
 ]

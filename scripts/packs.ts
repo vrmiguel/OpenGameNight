@@ -15,7 +15,6 @@ import fireworks from "../games/fireworks/game.ts";
 import fiveDice from "../games/five-dice/game.ts";
 import fourWalls from "../games/four-walls/game.ts";
 import goofspiel from "../games/goofspiel/game.ts";
-import hex from "../games/hex/game.ts";
 import hexbugs from "../games/hexbugs/game.ts";
 import looseLetters from "../games/loose-letters/game.ts";
 import ludo from "../games/ludo/game.ts";
@@ -37,7 +36,7 @@ export const packs = {
   "four-in-a-row": rustGame("four-in-a-row"),
   "four-walls": fourWalls,
   goofspiel,
-  hex,
+  hex: rustGame("hex"),
   hexbugs,
   "loose-letters": looseLetters,
   ludo,

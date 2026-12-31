@@ -23,7 +23,7 @@ COPY Cargo.toml Cargo.lock ./
 COPY crates crates
 COPY games games
 RUN cargo build --release --locked --target wasm32-unknown-unknown --manifest-path games/Cargo.toml \
-  -p checkers -p four-in-a-row
+  -p checkers -p four-in-a-row -p hex
 
 # No shell in there, and nothing runs as root.
 FROM gcr.io/distroless/cc-debian13:nonroot
@@ -34,5 +34,6 @@ COPY --from=website /opentabletop/client/dist website
 COPY crates/script/tests/packs packs
 COPY --from=games /opentabletop/games/target/wasm32-unknown-unknown/release/checkers.wasm packs/checkers.wasm
 COPY --from=games /opentabletop/games/target/wasm32-unknown-unknown/release/four_in_a_row.wasm packs/four-in-a-row.wasm
+COPY --from=games /opentabletop/games/target/wasm32-unknown-unknown/release/hex.wasm packs/hex.wasm
 EXPOSE 8080
 ENTRYPOINT ["./opentabletop-server", "--listen", "0.0.0.0:8080", "--packs", "packs", "--website", "website"]

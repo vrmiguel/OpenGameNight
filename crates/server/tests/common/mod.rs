@@ -32,7 +32,7 @@ pub fn packs_folder() -> PathBuf {
 /// Far longer than anything here takes, so a slow computer doesn't fail.
 pub const PATIENCE: Duration = Duration::from_secs(20);
 
-pub const PACKS: [(&str, &str); 14] = [
+pub const PACKS: [(&str, &str); 13] = [
     (
         "arcana",
         include_str!("../../../script/tests/packs/arcana.js"),
@@ -69,7 +69,6 @@ pub const PACKS: [(&str, &str); 14] = [
         "goofspiel",
         include_str!("../../../script/tests/packs/goofspiel.js"),
     ),
-    ("hex", include_str!("../../../script/tests/packs/hex.js")),
     (
         "hexbugs",
         include_str!("../../../script/tests/packs/hexbugs.js"),
@@ -86,8 +85,8 @@ pub const PACKS: [(&str, &str); 14] = [
 ];
 
 /// The games written in Rust alone.
-static IN_RUST: LazyLock<[(&str, Program); 2]> = LazyLock::new(|| {
-    ["checkers", "four-in-a-row"]
+static IN_RUST: LazyLock<[(&str, Program); 3]> = LazyLock::new(|| {
+    ["checkers", "four-in-a-row", "hex"]
         .map(|name| (name, Program::compile(&modules::game(name)).unwrap()))
 });
 
