@@ -70,6 +70,8 @@ export const scenarios: Scenario[] = [
   { name: "hex-no-swap", pack: "hex", seed: 9, options: { swap: "off", level: "hard" }, steps: 100 },
   { name: "hexbugs", pack: "hexbugs", seed: 3, steps: 200 },
   { name: "hexbugs-sandbox", pack: "hexbugs", seed: 7, enforce: false, steps: 40 },
+  { name: "last-twig", pack: "last-twig", seed: 1, seats: ["p1", "p2"], steps: 200 },
+  { name: "last-twig-four", pack: "last-twig", seed: 2, seats: ["p1", "p2", "p3", "p4"], options: { target: 100, level: "hard" }, steps: 300 },
   { name: "four-in-a-row", pack: "four-in-a-row", seed: 9, steps: 120 },
   { name: "four-walls", pack: "four-walls", seed: 1, seats: ["red", "yellow"], steps: 200 },
   { name: "four-walls-three", pack: "four-walls", seed: 8, steps: 250 },

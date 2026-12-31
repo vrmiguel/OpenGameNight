@@ -9,6 +9,7 @@ members = [
   "checkers",
   "four-in-a-row",
   "hex",
+  "last-twig",
   # Those still in TypeScript too.
   "*/rust",
 ]

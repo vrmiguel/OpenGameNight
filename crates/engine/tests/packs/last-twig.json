@@ -1,0 +1,577 @@
+{
+  "id": "org.tabletop.last-twig",
+  "name": "Last Twig",
+  "about": "Plays like Flip 7, a game by Eric Olsen.",
+  "version": "0.1.0",
+  "sdk": 0,
+  "minPlayers": 2,
+  "table": {
+    "size": [
+      66,
+      66
+    ],
+    "fit": true
+  },
+  "assets": {
+    "cover": {
+      "kind": "image",
+      "path": "cover.webp"
+    },
+    "cards": {
+      "kind": "cardSheet",
+      "path": "cards.svg",
+      "cols": 6,
+      "rows": 4,
+      "back": "back"
+    },
+    "back": {
+      "kind": "image",
+      "path": "back.svg"
+    },
+    "names": {
+      "kind": "cardSheet",
+      "path": "names.svg",
+      "cols": 1,
+      "rows": 5,
+      "back": "back"
+    }
+  },
+  "options": {
+    "target": {
+      "label": "Points to win",
+      "choices": [
+        100,
+        200,
+        300
+      ],
+      "default": 200
+    },
+    "level": {
+      "label": "How well the computer plays",
+      "choices": [
+        "easy",
+        "medium",
+        "hard"
+      ],
+      "default": "medium"
+    }
+  },
+  "seats": [
+    {
+      "id": "p1",
+      "name": "Player 1",
+      "color": "#2a6",
+      "side": 0
+    },
+    {
+      "id": "p2",
+      "name": "Player 2",
+      "color": "#26a",
+      "side": 0
+    },
+    {
+      "id": "p3",
+      "name": "Player 3",
+      "color": "#a62",
+      "side": 0
+    },
+    {
+      "id": "p4",
+      "name": "Player 4",
+      "color": "#a26",
+      "side": 0
+    },
+    {
+      "id": "p5",
+      "name": "Player 5",
+      "color": "#7a4fc0",
+      "side": 0
+    },
+    {
+      "id": "p6",
+      "name": "Player 6",
+      "color": "#a08a18",
+      "side": 0
+    }
+  ],
+  "prototypes": {
+    "number-0": {
+      "appearance": {
+        "shape": "card",
+        "size": [
+          5,
+          7
+        ],
+        "sheet": "cards",
+        "index": 0
+      },
+      "quick": true
+    },
+    "number-1": {
+      "appearance": {
+        "shape": "card",
+        "size": [
+          5,
+          7
+        ],
+        "sheet": "cards",
+        "index": 1
+      },
+      "quick": true
+    },
+    "number-2": {
+      "appearance": {
+        "shape": "card",
+        "size": [
+          5,
+          7
+        ],
+        "sheet": "cards",
+        "index": 2
+      },
+      "quick": true
+    },
+    "number-3": {
+      "appearance": {
+        "shape": "card",
+        "size": [
+          5,
+          7
+        ],
+        "sheet": "cards",
+        "index": 3
+      },
+      "quick": true
+    },
+    "number-4": {
+      "appearance": {
+        "shape": "card",
+        "size": [
+          5,
+          7
+        ],
+        "sheet": "cards",
+        "index": 4
+      },
+      "quick": true
+    },
+    "number-5": {
+      "appearance": {
+        "shape": "card",
+        "size": [
+          5,
+          7
+        ],
+        "sheet": "cards",
+        "index": 5
+      },
+      "quick": true
+    },
+    "number-6": {
+      "appearance": {
+        "shape": "card",
+        "size": [
+          5,
+          7
+        ],
+        "sheet": "cards",
+        "index": 6
+      },
+      "quick": true
+    },
+    "number-7": {
+      "appearance": {
+        "shape": "card",
+        "size": [
+          5,
+          7
+        ],
+        "sheet": "cards",
+        "index": 7
+      },
+      "quick": true
+    },
+    "number-8": {
+      "appearance": {
+        "shape": "card",
+        "size": [
+          5,
+          7
+        ],
+        "sheet": "cards",
+        "index": 8
+      },
+      "quick": true
+    },
+    "number-9": {
+      "appearance": {
+        "shape": "card",
+        "size": [
+          5,
+          7
+        ],
+        "sheet": "cards",
+        "index": 9
+      },
+      "quick": true
+    },
+    "number-10": {
+      "appearance": {
+        "shape": "card",
+        "size": [
+          5,
+          7
+        ],
+        "sheet": "cards",
+        "index": 10
+      },
+      "quick": true
+    },
+    "number-11": {
+      "appearance": {
+        "shape": "card",
+        "size": [
+          5,
+          7
+        ],
+        "sheet": "cards",
+        "index": 11
+      },
+      "quick": true
+    },
+    "number-12": {
+      "appearance": {
+        "shape": "card",
+        "size": [
+          5,
+          7
+        ],
+        "sheet": "cards",
+        "index": 12
+      },
+      "quick": true
+    },
+    "eggs-plus-2": {
+      "appearance": {
+        "shape": "card",
+        "size": [
+          5,
+          7
+        ],
+        "sheet": "cards",
+        "index": 13
+      },
+      "quick": true
+    },
+    "eggs-plus-4": {
+      "appearance": {
+        "shape": "card",
+        "size": [
+          5,
+          7
+        ],
+        "sheet": "cards",
+        "index": 14
+      },
+      "quick": true
+    },
+    "eggs-plus-6": {
+      "appearance": {
+        "shape": "card",
+        "size": [
+          5,
+          7
+        ],
+        "sheet": "cards",
+        "index": 15
+      },
+      "quick": true
+    },
+    "eggs-plus-8": {
+      "appearance": {
+        "shape": "card",
+        "size": [
+          5,
+          7
+        ],
+        "sheet": "cards",
+        "index": 16
+      },
+      "quick": true
+    },
+    "eggs-plus-10": {
+      "appearance": {
+        "shape": "card",
+        "size": [
+          5,
+          7
+        ],
+        "sheet": "cards",
+        "index": 17
+      },
+      "quick": true
+    },
+    "eggs-twice": {
+      "appearance": {
+        "shape": "card",
+        "size": [
+          5,
+          7
+        ],
+        "sheet": "cards",
+        "index": 18
+      },
+      "quick": true
+    },
+    "frost": {
+      "appearance": {
+        "shape": "card",
+        "size": [
+          5,
+          7
+        ],
+        "sheet": "cards",
+        "index": 19
+      },
+      "quick": true
+    },
+    "gust": {
+      "appearance": {
+        "shape": "card",
+        "size": [
+          5,
+          7
+        ],
+        "sheet": "cards",
+        "index": 20
+      },
+      "quick": true
+    },
+    "spare-twig": {
+      "appearance": {
+        "shape": "card",
+        "size": [
+          5,
+          7
+        ],
+        "sheet": "cards",
+        "index": 21
+      },
+      "quick": true
+    },
+    "stick": {
+      "appearance": {
+        "shape": "card",
+        "size": [
+          8.6,
+          1.9
+        ],
+        "sheet": "names",
+        "index": 0
+      },
+      "states": {
+        "in": {
+          "index": 0,
+          "ink": "#f7f3e8"
+        },
+        "turn": {
+          "index": 1,
+          "ink": "#1c2536"
+        },
+        "stayed": {
+          "index": 2,
+          "ink": "#f7f3e8"
+        },
+        "frozen": {
+          "index": 3,
+          "ink": "#1c2536"
+        },
+        "bust": {
+          "index": 4,
+          "ink": "#f7f3e8"
+        }
+      },
+      "fixed": true
+    }
+  },
+  "zones": {
+    "row-p1": {
+      "kind": "grid",
+      "at": [
+        0,
+        -17.8
+      ],
+      "cell": 5,
+      "cols": 8,
+      "rows": 1,
+      "capacity": 15,
+      "share": true,
+      "unmarked": true,
+      "seat": "p1"
+    },
+    "row-p2": {
+      "kind": "grid",
+      "at": [
+        0,
+        -8.2
+      ],
+      "cell": 5,
+      "cols": 8,
+      "rows": 1,
+      "capacity": 15,
+      "share": true,
+      "unmarked": true,
+      "seat": "p2"
+    },
+    "row-p3": {
+      "kind": "grid",
+      "at": [
+        0,
+        1.4
+      ],
+      "cell": 5,
+      "cols": 8,
+      "rows": 1,
+      "capacity": 15,
+      "share": true,
+      "unmarked": true,
+      "seat": "p3"
+    },
+    "row-p4": {
+      "kind": "grid",
+      "at": [
+        0,
+        11
+      ],
+      "cell": 5,
+      "cols": 8,
+      "rows": 1,
+      "capacity": 15,
+      "share": true,
+      "unmarked": true,
+      "seat": "p4"
+    },
+    "row-p5": {
+      "kind": "grid",
+      "at": [
+        0,
+        20.6
+      ],
+      "cell": 5,
+      "cols": 8,
+      "rows": 1,
+      "capacity": 15,
+      "share": true,
+      "unmarked": true,
+      "seat": "p5"
+    },
+    "row-p6": {
+      "kind": "grid",
+      "at": [
+        0,
+        30.2
+      ],
+      "cell": 5,
+      "cols": 8,
+      "rows": 1,
+      "capacity": 15,
+      "share": true,
+      "unmarked": true,
+      "seat": "p6"
+    },
+    "name-p1": {
+      "kind": "area",
+      "at": [
+        -15.7,
+        -22.6
+      ],
+      "size": [
+        8.6,
+        1.9
+      ],
+      "unmarked": true,
+      "seat": "p1"
+    },
+    "name-p2": {
+      "kind": "area",
+      "at": [
+        -15.7,
+        -13
+      ],
+      "size": [
+        8.6,
+        1.9
+      ],
+      "unmarked": true,
+      "seat": "p2"
+    },
+    "name-p3": {
+      "kind": "area",
+      "at": [
+        -15.7,
+        -3.4
+      ],
+      "size": [
+        8.6,
+        1.9
+      ],
+      "unmarked": true,
+      "seat": "p3"
+    },
+    "name-p4": {
+      "kind": "area",
+      "at": [
+        -15.7,
+        6.2
+      ],
+      "size": [
+        8.6,
+        1.9
+      ],
+      "unmarked": true,
+      "seat": "p4"
+    },
+    "name-p5": {
+      "kind": "area",
+      "at": [
+        -15.7,
+        15.8
+      ],
+      "size": [
+        8.6,
+        1.9
+      ],
+      "unmarked": true,
+      "seat": "p5"
+    },
+    "name-p6": {
+      "kind": "area",
+      "at": [
+        -15.7,
+        25.4
+      ],
+      "size": [
+        8.6,
+        1.9
+      ],
+      "unmarked": true,
+      "seat": "p6"
+    },
+    "deck": {
+      "kind": "pile",
+      "at": [
+        -3.5,
+        -30
+      ],
+      "faces": "down"
+    },
+    "discard": {
+      "kind": "pile",
+      "at": [
+        3.5,
+        -30
+      ],
+      "faces": "up"
+    }
+  }
+}

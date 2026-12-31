@@ -84,6 +84,9 @@ pub struct TableDef {
     /// Everyone sits as near the middle as what's on it lets them; only the client cares.
     #[serde(default)]
     pub close: bool,
+    /// The camera starts as near as shows every zone; only the client cares.
+    #[serde(default)]
+    pub fit: bool,
 }
 
 #[derive(Clone, Debug, Deserialize)]

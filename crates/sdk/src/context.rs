@@ -182,6 +182,12 @@ impl<G: Game> Table<G> {
         object("setState", (id, state))
     }
 
+    /// Turns it face up or face down.
+    #[track_caller]
+    pub fn flip(&self, id: ObjectId, face_up: bool) -> Object<G> {
+        object("flip", (id, face_up))
+    }
+
     /// Reorders a pile with the room's random numbers.
     #[track_caller]
     pub fn shuffle(&self, pile: G::Pile) {

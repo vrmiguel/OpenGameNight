@@ -185,6 +185,9 @@ interface Spread {
   high: [number, number];
 }
 
+/** Room left behind the farthest zone, in cm, where the camera fits them all. */
+const BEHIND = 4;
+
 /** The pack's table, laid out: zones by name and the size of everything. */
 export class Layout {
   readonly manifest: Manifest;
@@ -273,11 +276,34 @@ export class Layout {
     return Math.max(this.#least, Math.max(low[0] * x, high[0] * x) + Math.max(low[1] * z, high[1] * z));
   }
 
+  /** The part of the table that every zone on it is in, with a little room around, seen from a side. */
+  #zones(side: number): { at: Vec2; size: Vec2 } | undefined {
+    const low: [number, number] = [Infinity, Infinity];
+    const high: [number, number] = [-Infinity, -Infinity];
+    for (const [id, zone] of Object.entries(this.manifest.zones)) {
+      if (zone.kind === "hand") continue;
+      const half = extent(this.zoneSize(id), zone.rotation ?? 0).map((along) => along / 2 + 1);
+      for (const i of [0, 1] as const) {
+        low[i] = Math.min(low[i], zone.at[i] - half[i]!);
+        high[i] = Math.max(high[i], zone.at[i] + half[i]!);
+      }
+    }
+    if (low[0] > high[0]) return undefined;
+    // And some more behind: a high pile there reaches up the screen, past where it stands.
+    for (const [i, near] of toward(side).entries() as Iterable<[0 | 1, number]>) {
+      low[i] -= Math.max(0, near) * BEHIND;
+      high[i] += Math.max(0, -near) * BEHIND;
+    }
+    return { at: [(low[0] + high[0]) / 2, (low[1] + high[1]) / 2], size: [high[0] - low[0], high[1] - low[1]] };
+  }
+
   /**
-   * On a table people sit close at, the part of it to look at from a side: everything lying
-   * loose, that side's hand and name, and the hand across from it.
+   * The part of the table to look at from a side, if not the whole of it. On one that's to
+   * fit what's on it, every zone. On one people sit close at, everything lying loose, that
+   * side's hand and name, and the hand across from it.
    */
   inSight(side: number): { at: Vec2; size: Vec2 } | undefined {
+    if (this.manifest.table?.fit) return this.#zones(side);
     if (!this.manifest.table?.close) return undefined;
     const { low, high } = this.#spread;
     const corners = ([low, high, [low[0], high[1]], [high[0], low[1]]] as const).map((c) => turn(c, -side)[0]);

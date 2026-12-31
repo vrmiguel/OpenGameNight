@@ -2,7 +2,7 @@
   // The 3D table, fed by the room's view.
   import { untrack } from "svelte";
   import type { Covered } from "../lib/camera";
-  import { nameSeats } from "../lib/names";
+  import { nameSeats, naming } from "../lib/names";
   import { laidBySeat, laidFor } from "../lib/protocol";
   import type { Room } from "../lib/room.svelte";
   import { type Choice, TableScene } from "../three/scene";
@@ -76,7 +76,10 @@
     const view = room.view;
     const seat = view?.seat ?? room.me?.seat ?? null;
     const canAct = room.stage === "playing" && !!view?.seat;
-    scene?.setView(view?.objects ?? [], seat, view?.rolling ?? [], view?.poses ?? {}, canAct, view?.now ?? 0, room.rules, room.stage === "playing" ? (view?.active ?? []) : []);
+    // A card with a player on it has their name, too.
+    const named = naming(room.manifest?.seats ?? [], players);
+    const objects = (view?.objects ?? []).map((o) => (o.text ? { ...o, text: named(o.text) } : o));
+    scene?.setView(objects, seat, view?.rolling ?? [], view?.poses ?? {}, canAct, view?.now ?? 0, room.rules, room.stage === "playing" ? (view?.active ?? []) : []);
   });
 </script>
 

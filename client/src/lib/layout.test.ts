@@ -453,3 +453,20 @@ test("a table people sit close at: they move back as what lies loose on it sprea
   near(usual.cloth, usual.edge);
   assert.equal(usual.inSight(0), undefined);
 });
+
+test("a table that's to fit what's on it: every zone is in sight, and it's a smaller part of the table the fewer there are", () => {
+  const { zones, ...rest } = manifest("last-twig");
+  assert.ok(rest.table?.fit);
+  const all = new Layout({ ...rest, zones });
+  const few = new Layout({ ...rest, zones: Object.fromEntries(Object.entries(zones).filter(([id]) => !/-p[3-6]$/.test(id))) });
+  for (const side of [0, 90, 180, 270]) {
+    const { at, size } = all.inSight(side)!;
+    for (const id of Object.keys(zones)) {
+      const zone = all.zone(id)!;
+      assert.ok(zone.kind !== "hand");
+      const [w, d] = all.zoneSize(id);
+      assert.ok(Math.abs(zone.at[0] - at[0]) + w / 2 < size[0] / 2 && Math.abs(zone.at[1] - at[1]) + d / 2 < size[1] / 2, `${id} from ${side}`);
+    }
+  }
+  assert.ok(few.inSight(0)!.size[1] < all.inSight(0)!.size[1] * 0.6);
+});

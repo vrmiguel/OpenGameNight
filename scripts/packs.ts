@@ -38,6 +38,7 @@ export const packs = {
   goofspiel,
   hex: rustGame("hex"),
   hexbugs,
+  "last-twig": rustGame("last-twig"),
   "loose-letters": looseLetters,
   ludo,
   "no-way-out": noWayOut,

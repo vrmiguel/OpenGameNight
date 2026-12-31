@@ -56,6 +56,11 @@ export interface Manifest {
      * cameras with them. Without it, they sit at the edge of `size` from the start.
      */
     readonly close?: boolean;
+    /**
+     * The camera starts as near as shows every zone there is, from right behind the seat.
+     * With zones that are a seat's, that's nearer the fewer play. Not for hands or loose things.
+     */
+    readonly fit?: boolean;
   };
   /** Paths are relative to the pack root and are served content-hashed. */
   readonly assets: Readonly<Record<string, Asset>>;
