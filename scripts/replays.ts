@@ -73,6 +73,8 @@ export const scenarios: Scenario[] = [
   { name: "last-twig", pack: "last-twig", seed: 1, seats: ["p1", "p2"], steps: 200 },
   { name: "last-twig-four", pack: "last-twig", seed: 2, seats: ["p1", "p2", "p3", "p4"], options: { target: 100, level: "hard" }, steps: 300 },
   { name: "four-in-a-row", pack: "four-in-a-row", seed: 9, steps: 120 },
+  { name: "four-twenty", pack: "four-twenty", seed: 1, seats: ["p1", "p2"], steps: 200 },
+  { name: "four-twenty-four", pack: "four-twenty", seed: 2, seats: ["p1", "p2", "p3", "p4"], options: { level: "hard" }, steps: 400 },
   { name: "four-walls", pack: "four-walls", seed: 1, seats: ["red", "yellow"], steps: 200 },
   { name: "four-walls-three", pack: "four-walls", seed: 8, steps: 250 },
   { name: "dominoes", pack: "dominoes", seed: 3, steps: 150 },

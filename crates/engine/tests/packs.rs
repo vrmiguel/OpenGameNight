@@ -8,7 +8,7 @@ use opengamenight_engine::{
     Action, Cell, Filter, Location, Manifest, Room, RoomConfig, SpawnOptions, Verdict,
 };
 
-const PACKS: [(&str, &str); 17] = [
+const PACKS: [(&str, &str); 18] = [
     ("arcana", include_str!("packs/arcana.json")),
     ("backgammon", include_str!("packs/backgammon.json")),
     ("checkers", include_str!("packs/checkers.json")),
@@ -18,6 +18,7 @@ const PACKS: [(&str, &str); 17] = [
     ("fireworks", include_str!("packs/fireworks.json")),
     ("five-dice", include_str!("packs/five-dice.json")),
     ("four-in-a-row", include_str!("packs/four-in-a-row.json")),
+    ("four-twenty", include_str!("packs/four-twenty.json")),
     ("four-walls", include_str!("packs/four-walls.json")),
     ("goofspiel", include_str!("packs/goofspiel.json")),
     ("hex", include_str!("packs/hex.json")),

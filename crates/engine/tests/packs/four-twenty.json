@@ -1,0 +1,568 @@
+{
+  "id": "org.tabletop.four-twenty",
+  "name": "420",
+  "about": "A dice game by Mark Steere.",
+  "version": "0.1.0",
+  "sdk": 0,
+  "minPlayers": 2,
+  "spread": true,
+  "table": {
+    "size": [
+      96,
+      96
+    ],
+    "fit": true
+  },
+  "assets": {
+    "cover": {
+      "kind": "image",
+      "path": "cover.webp"
+    },
+    "tray": {
+      "kind": "model",
+      "path": "tray.glb"
+    },
+    "mats": {
+      "kind": "cardSheet",
+      "path": "mats.svg",
+      "cols": 3,
+      "rows": 6,
+      "back": "label"
+    },
+    "label": {
+      "kind": "image",
+      "path": "label.svg"
+    },
+    "labels": {
+      "kind": "cardSheet",
+      "path": "label.svg",
+      "cols": 1,
+      "rows": 1,
+      "back": "label"
+    }
+  },
+  "objects": [
+    {
+      "proto": "mat-p1",
+      "at": {
+        "free": [
+          0,
+          0,
+          13.05
+        ],
+        "turn": 0
+      },
+      "seat": "p1"
+    },
+    {
+      "proto": "mat-p2",
+      "at": {
+        "free": [
+          -11.3,
+          0,
+          6.53
+        ],
+        "turn": 60
+      },
+      "seat": "p2"
+    },
+    {
+      "proto": "mat-p3",
+      "at": {
+        "free": [
+          -11.3,
+          0,
+          -6.52
+        ],
+        "turn": 120
+      },
+      "seat": "p3"
+    },
+    {
+      "proto": "mat-p4",
+      "at": {
+        "free": [
+          0,
+          0,
+          -13.05
+        ],
+        "turn": 180
+      },
+      "seat": "p4"
+    },
+    {
+      "proto": "mat-p5",
+      "at": {
+        "free": [
+          11.3,
+          0,
+          -6.53
+        ],
+        "turn": 240
+      },
+      "seat": "p5"
+    },
+    {
+      "proto": "mat-p6",
+      "at": {
+        "free": [
+          11.3,
+          0,
+          6.53
+        ],
+        "turn": 300
+      },
+      "seat": "p6"
+    },
+    {
+      "proto": "tray",
+      "at": {
+        "free": [
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  ],
+  "options": {
+    "level": {
+      "label": "How well the computer plays",
+      "choices": [
+        "easy",
+        "medium",
+        "hard"
+      ],
+      "default": "medium"
+    }
+  },
+  "seats": [
+    {
+      "id": "p1",
+      "name": "Player 1",
+      "color": "#c5302b",
+      "side": 0
+    },
+    {
+      "id": "p2",
+      "name": "Player 2",
+      "color": "#2760c4",
+      "side": 60
+    },
+    {
+      "id": "p3",
+      "name": "Player 3",
+      "color": "#e5a91c",
+      "side": 120
+    },
+    {
+      "id": "p4",
+      "name": "Player 4",
+      "color": "#23814a",
+      "side": 180
+    },
+    {
+      "id": "p5",
+      "name": "Player 5",
+      "color": "#7a45b5",
+      "side": 240
+    },
+    {
+      "id": "p6",
+      "name": "Player 6",
+      "color": "#3a404c",
+      "side": 300
+    }
+  ],
+  "prototypes": {
+    "die-p1": {
+      "appearance": {
+        "shape": "die",
+        "sides": 6,
+        "size": 2.4,
+        "color": "#c5302b"
+      },
+      "quick": true
+    },
+    "die-p2": {
+      "appearance": {
+        "shape": "die",
+        "sides": 6,
+        "size": 2.4,
+        "color": "#2760c4"
+      },
+      "quick": true
+    },
+    "die-p3": {
+      "appearance": {
+        "shape": "die",
+        "sides": 6,
+        "size": 2.4,
+        "color": "#e5a91c"
+      },
+      "quick": true
+    },
+    "die-p4": {
+      "appearance": {
+        "shape": "die",
+        "sides": 6,
+        "size": 2.4,
+        "color": "#23814a"
+      },
+      "quick": true
+    },
+    "die-p5": {
+      "appearance": {
+        "shape": "die",
+        "sides": 6,
+        "size": 2.4,
+        "color": "#7a45b5"
+      },
+      "quick": true
+    },
+    "die-p6": {
+      "appearance": {
+        "shape": "die",
+        "sides": 6,
+        "size": 2.4,
+        "color": "#3a404c"
+      },
+      "quick": true
+    },
+    "mat-p1": {
+      "appearance": {
+        "shape": "card",
+        "size": [
+          11.8,
+          5.4
+        ],
+        "sheet": "mats",
+        "index": 0
+      },
+      "states": {
+        "waiting": {
+          "index": 0
+        },
+        "turn": {
+          "index": 1
+        },
+        "done": {
+          "index": 2
+        }
+      },
+      "fixed": true
+    },
+    "mat-p2": {
+      "appearance": {
+        "shape": "card",
+        "size": [
+          11.8,
+          5.4
+        ],
+        "sheet": "mats",
+        "index": 3
+      },
+      "states": {
+        "waiting": {
+          "index": 3
+        },
+        "turn": {
+          "index": 4
+        },
+        "done": {
+          "index": 5
+        }
+      },
+      "fixed": true
+    },
+    "mat-p3": {
+      "appearance": {
+        "shape": "card",
+        "size": [
+          11.8,
+          5.4
+        ],
+        "sheet": "mats",
+        "index": 6
+      },
+      "states": {
+        "waiting": {
+          "index": 6
+        },
+        "turn": {
+          "index": 7
+        },
+        "done": {
+          "index": 8
+        }
+      },
+      "fixed": true
+    },
+    "mat-p4": {
+      "appearance": {
+        "shape": "card",
+        "size": [
+          11.8,
+          5.4
+        ],
+        "sheet": "mats",
+        "index": 9
+      },
+      "states": {
+        "waiting": {
+          "index": 9
+        },
+        "turn": {
+          "index": 10
+        },
+        "done": {
+          "index": 11
+        }
+      },
+      "fixed": true
+    },
+    "mat-p5": {
+      "appearance": {
+        "shape": "card",
+        "size": [
+          11.8,
+          5.4
+        ],
+        "sheet": "mats",
+        "index": 12
+      },
+      "states": {
+        "waiting": {
+          "index": 12
+        },
+        "turn": {
+          "index": 13
+        },
+        "done": {
+          "index": 14
+        }
+      },
+      "fixed": true
+    },
+    "mat-p6": {
+      "appearance": {
+        "shape": "card",
+        "size": [
+          11.8,
+          5.4
+        ],
+        "sheet": "mats",
+        "index": 15
+      },
+      "states": {
+        "waiting": {
+          "index": 15
+        },
+        "turn": {
+          "index": 16
+        },
+        "done": {
+          "index": 17
+        }
+      },
+      "fixed": true
+    },
+    "label": {
+      "appearance": {
+        "shape": "card",
+        "size": [
+          5.6,
+          1.2
+        ],
+        "thickness": 0.12,
+        "sheet": "labels",
+        "index": 0,
+        "ink": "#33291f"
+      },
+      "fixed": true
+    },
+    "tray": {
+      "appearance": {
+        "shape": "model",
+        "model": "tray"
+      },
+      "fixed": true
+    }
+  },
+  "zones": {
+    "hand-p1": {
+      "kind": "grid",
+      "at": [
+        0,
+        12.2
+      ],
+      "rotation": 0,
+      "cols": 4,
+      "rows": 1,
+      "cell": 2.75,
+      "unmarked": true,
+      "seat": "p1"
+    },
+    "hand-p2": {
+      "kind": "grid",
+      "at": [
+        -10.57,
+        6.1
+      ],
+      "rotation": 60,
+      "cols": 4,
+      "rows": 1,
+      "cell": 2.75,
+      "unmarked": true,
+      "seat": "p2"
+    },
+    "hand-p3": {
+      "kind": "grid",
+      "at": [
+        -10.57,
+        -6.1
+      ],
+      "rotation": 120,
+      "cols": 4,
+      "rows": 1,
+      "cell": 2.75,
+      "unmarked": true,
+      "seat": "p3"
+    },
+    "hand-p4": {
+      "kind": "grid",
+      "at": [
+        0,
+        -12.2
+      ],
+      "rotation": 180,
+      "cols": 4,
+      "rows": 1,
+      "cell": 2.75,
+      "unmarked": true,
+      "seat": "p4"
+    },
+    "hand-p5": {
+      "kind": "grid",
+      "at": [
+        10.57,
+        -6.1
+      ],
+      "rotation": 240,
+      "cols": 4,
+      "rows": 1,
+      "cell": 2.75,
+      "unmarked": true,
+      "seat": "p5"
+    },
+    "hand-p6": {
+      "kind": "grid",
+      "at": [
+        10.57,
+        6.1
+      ],
+      "rotation": 300,
+      "cols": 4,
+      "rows": 1,
+      "cell": 2.75,
+      "unmarked": true,
+      "seat": "p6"
+    },
+    "tray": {
+      "kind": "area",
+      "at": [
+        0,
+        0
+      ],
+      "size": [
+        12.8,
+        12.8
+      ],
+      "unmarked": true
+    },
+    "name-p1": {
+      "kind": "area",
+      "at": [
+        0,
+        14.8
+      ],
+      "rotation": 0,
+      "size": [
+        18,
+        1.2
+      ],
+      "unmarked": true,
+      "seat": "p1"
+    },
+    "name-p2": {
+      "kind": "area",
+      "at": [
+        -12.82,
+        7.4
+      ],
+      "rotation": 60,
+      "size": [
+        18,
+        1.2
+      ],
+      "unmarked": true,
+      "seat": "p2"
+    },
+    "name-p3": {
+      "kind": "area",
+      "at": [
+        -12.82,
+        -7.4
+      ],
+      "rotation": 120,
+      "size": [
+        18,
+        1.2
+      ],
+      "unmarked": true,
+      "seat": "p3"
+    },
+    "name-p4": {
+      "kind": "area",
+      "at": [
+        0,
+        -14.8
+      ],
+      "rotation": 180,
+      "size": [
+        18,
+        1.2
+      ],
+      "unmarked": true,
+      "seat": "p4"
+    },
+    "name-p5": {
+      "kind": "area",
+      "at": [
+        12.82,
+        -7.4
+      ],
+      "rotation": 240,
+      "size": [
+        18,
+        1.2
+      ],
+      "unmarked": true,
+      "seat": "p5"
+    },
+    "name-p6": {
+      "kind": "area",
+      "at": [
+        12.82,
+        7.4
+      ],
+      "rotation": 300,
+      "size": [
+        18,
+        1.2
+      ],
+      "unmarked": true,
+      "seat": "p6"
+    }
+  }
+}

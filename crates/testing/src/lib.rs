@@ -105,6 +105,11 @@ impl Harness {
         self.room.advance_to(self.room.now() + ms).unwrap();
     }
 
+    /// The dice that were thrown land like this.
+    pub fn land(&mut self, values: &[u32]) {
+        self.room.settle(values).unwrap();
+    }
+
     /// What's in a pile, hand or area, from the bottom or the first.
     pub fn objects(&self, zone: &str) -> Vec<ObjectView> {
         self.room.table().pile(zone).unwrap()

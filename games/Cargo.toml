@@ -8,6 +8,7 @@ resolver = "3"
 members = [
   "checkers",
   "four-in-a-row",
+  "four-twenty",
   "hex",
   "last-twig",
   # Those still in TypeScript too.

@@ -34,6 +34,7 @@ export const packs = {
   fireworks,
   "five-dice": fiveDice,
   "four-in-a-row": rustGame("four-in-a-row"),
+  "four-twenty": rustGame("four-twenty"),
   "four-walls": fourWalls,
   goofspiel,
   hex: rustGame("hex"),

@@ -30,6 +30,13 @@ test("what stands on the table has a disc for a foot", () => {
   assert.ok(Math.abs(foot.half.x - 2) < 0.01 && foot.half.y === 0.5);
 });
 
+test("a flat model is round if nothing of it is in the corners: a round tray, not a square one", () => {
+  const model = { shape: "model", model: "tray" } as const;
+  const tray = (sides: number) => new THREE.Mesh(new THREE.CylinderGeometry(10, 10, 1, sides).rotateY(Math.PI / 4), undefined);
+  assert.equal(footprint(tray(64), model).round, 1);
+  assert.ok(footprint(tray(4), model).round < 0.1);
+});
+
 test("each thing darkens the table under it; a pile, once", () => {
   assert.equal(patches([{ at: [0, 0.6, 0] }, { at: [10, 0.6, 0] }]).length, 2);
   const pile = [3.6, 0.6, 2.6, 1.6].map((y) => ({ at: [0, y, 0] as [number, number, number] }));

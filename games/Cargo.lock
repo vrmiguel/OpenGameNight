@@ -351,6 +351,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "four-twenty"
+version = "0.1.0"
+dependencies = [
+ "opengamenight-sdk",
+ "opengamenight-testing",
+ "serde",
+]
+
+[[package]]
 name = "four-walls"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,20 @@
+[package]
+name = "four-twenty"
+description = "420, a dice game by Mark Steere"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+opengamenight-sdk.workspace = true
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+opengamenight-testing.workspace = true
+
+[lints]
+workspace = true

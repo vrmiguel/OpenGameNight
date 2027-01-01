@@ -29,9 +29,27 @@ export function footprint(object: THREE.Object3D, look: Appearance): Footprint {
   const box = new THREE.Box3().setFromObject(object);
   const half = box.getSize(new THREE.Vector3()).multiplyScalar(0.5);
   // A model about as wide as it's deep, and not flat, is taken to have a round foot.
+  // So is a flat one with nothing in the corners of its box: a round tray.
   const figure = look.shape === "model" && half.y > half.x * 0.6 && Math.abs(half.x - half.z) < half.x * 0.3;
-  const round = look.shape === "token" || figure ? 1 : look.shape === "die" ? 0.24 : 0.05;
+  const round = look.shape === "token" || figure || (look.shape === "model" && isDisc(object, box)) ? 1 : look.shape === "die" ? 0.24 : 0.05;
   return { middle: box.getCenter(new THREE.Vector3()), half, round };
+}
+
+/** Whether all of `object` is in the round that just fits in `box`, seen from above. */
+function isDisc(object: THREE.Object3D, box: THREE.Box3): boolean {
+  const middle = box.getCenter(new THREE.Vector3());
+  const half = box.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+  const at = new THREE.Vector3();
+  let disc = true;
+  object.traverse((part) => {
+    if (!disc || !(part instanceof THREE.Mesh)) return;
+    const points = part.geometry.getAttribute("position");
+    for (let i = 0; i < points.count && disc; i++) {
+      at.fromBufferAttribute(points, i).applyMatrix4(part.matrixWorld).sub(middle).divide(half);
+      disc = Math.hypot(at.x, at.z) < 1.05;
+    }
+  });
+  return disc;
 }
 
 /** One darkened patch. */

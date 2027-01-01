@@ -193,6 +193,13 @@ impl<G: Game> Table<G> {
     pub fn shuffle(&self, pile: G::Pile) {
         call("shuffle", (pile,))
     }
+
+    /// Throws dice, into the area they're in. They have no value until they've landed,
+    /// which an [`Intent::Settled`](crate::Intent::Settled) tells.
+    #[track_caller]
+    pub fn roll(&self, dice: &[ObjectId]) {
+        call("roll", (dice,))
+    }
 }
 
 /// The room's random numbers; for [`Game::bot`], the computer players' own.

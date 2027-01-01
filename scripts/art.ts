@@ -9,6 +9,7 @@
 // boards; a board's image is its top face, with the top of the image toward
 // -Z (the far side from the seat at side 0).
 
+import { fourTwentyArt } from "../games/four-twenty/art.ts";
 import { lastTwigArt } from "../games/last-twig/art.ts";
 import { noWayOutArt } from "../games/no-way-out/art.ts";
 
@@ -1225,6 +1226,7 @@ export function art(): Record<string, Record<string, string>> {
     dominoes: dominoesArt(),
     "borrowed-words": borrowedWordsArt(),
     "double-meaning": doubleMeaningArt(),
+    "four-twenty": fourTwentyArt(),
     "last-twig": lastTwigArt(),
     "loose-letters": looseLettersArt(),
     "no-way-out": noWayOutArt(),

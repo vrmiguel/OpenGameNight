@@ -85,9 +85,15 @@ pub const PACKS: [(&str, &str); 13] = [
 ];
 
 /// The games written in Rust alone.
-static IN_RUST: LazyLock<[(&str, Program); 4]> = LazyLock::new(|| {
-    ["checkers", "four-in-a-row", "hex", "last-twig"]
-        .map(|name| (name, Program::compile(&modules::game(name)).unwrap()))
+static IN_RUST: LazyLock<[(&str, Program); 5]> = LazyLock::new(|| {
+    [
+        "checkers",
+        "four-in-a-row",
+        "four-twenty",
+        "hex",
+        "last-twig",
+    ]
+    .map(|name| (name, Program::compile(&modules::game(name)).unwrap()))
 });
 
 pub fn settings() -> Settings {

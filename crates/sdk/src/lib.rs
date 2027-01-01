@@ -29,7 +29,7 @@
 //! This is an experiment, with what the games written with it need and little more.
 //! Missing:
 //!
-//! - on the table: rolling objects, and changing an object's owner or value;
+//! - on the table: changing an object's owner or value;
 //! - on a grid: everything in a cell (there's only the top one);
 //! - in `setup` and `handle`: reading back `active` and `result`;
 //! - in panels: helpers for fields, dice, players and quiet buttons (write the
