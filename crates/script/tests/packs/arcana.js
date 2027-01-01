@@ -282,7 +282,7 @@ var pack = (() => {
     minPlayers: 2,
     options: {
       stacking: { label: "Draw stacking", choices: ["off", "on"], default: "off" },
-      level: { label: "How well the computer plays", choices: ["easy", "medium", "hard"], default: "medium" }
+      level: { label: "Difficulty", choices: ["easy", "medium", "hard"], default: "medium", perComputer: true }
     },
     assets: {
       faces: { kind: "cardSheet", path: "cards.webp", cols: 9, rows: 6, count: 54, back: "back" },

@@ -53,6 +53,8 @@ struct Seat {
     /// `None` for a computer player: nobody can connect as it.
     token: Option<Token>,
     seat: Option<String>,
+    /// The options a computer player has of its own; none for a person.
+    options: Map<String, Value>,
     connection: Option<Connection>,
     /// The last update this connection got, every part included.
     sent: Option<Update>,
@@ -389,7 +391,12 @@ impl RoomTask {
         let Some(game) = &mut self.game else {
             return Turn::Waits;
         };
-        let done = match game.room.bot(seat) {
+        let sitting = self
+            .members
+            .values()
+            .find(|m| m.seat.as_deref() == Some(seat));
+        let options = sitting.map(|m| m.options.clone()).unwrap_or_default();
+        let done = match game.room.bot_with(seat, &options) {
             Ok(Some(action)) => match game.room.act(seat, action) {
                 Ok(Verdict::Accepted) => true,
                 Ok(Verdict::Rejected(reason)) => {
@@ -564,6 +571,7 @@ impl RoomTask {
                 nickname,
                 token: Some(token.clone()),
                 seat: None,
+                options: Map::new(),
                 connection: None,
                 sent: None,
             },
@@ -608,6 +616,9 @@ impl RoomTask {
             ClientMessage::Sit { id, seat } => (Some(id), self.sit(member, seat)),
             ClientMessage::SetComputer { id, seat, plays } => {
                 (Some(id), self.set_computer(member, seat, plays))
+            }
+            ClientMessage::SetComputerOptions { id, seat, options } => {
+                (Some(id), self.set_computer_options(member, &seat, options))
             }
             ClientMessage::SetOptions { id, options } => {
                 (Some(id), self.set_options(member, options))
@@ -743,6 +754,10 @@ impl RoomTask {
                         nickname,
                         token: None,
                         seat: Some(seat),
+                        options: pack
+                            .manifest
+                            .computer_options(&Map::new())
+                            .unwrap_or_default(),
                         connection: None,
                         sent: None,
                     },
@@ -755,6 +770,27 @@ impl RoomTask {
             }
             (false, None) => {}
         }
+        self.members_changed = true;
+        Ok(())
+    }
+
+    fn set_computer_options(
+        &mut self,
+        member: MemberId,
+        seat: &str,
+        options: Map<String, Value>,
+    ) -> Result<(), Refusal> {
+        self.host_between_games(member)?;
+        let pack = self.pack.as_ref().ok_or(Refusal::NotNow)?;
+        let computer = self
+            .members
+            .values_mut()
+            .find(|m| m.computer() && m.seat.as_deref() == Some(seat))
+            .ok_or(Refusal::NoSuchSeat)?;
+        computer.options = pack
+            .manifest
+            .computer_options(&options)
+            .map_err(|reason| Refusal::BadOptions { reason })?;
         self.members_changed = true;
         Ok(())
     }
@@ -1011,6 +1047,7 @@ impl RoomTask {
                     here: m.computer() || m.connection.is_some(),
                     seat: m.seat.clone(),
                     computer: m.computer(),
+                    options: m.options.clone(),
                 })
                 .collect(),
             stage: self.stage,

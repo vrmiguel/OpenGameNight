@@ -328,9 +328,10 @@ impl Game for Checkers {
             "objects": [{ "proto": Proto::Board, "at": { "free": [0, 0, 0] } }],
             "options": {
                 "level": {
-                    "label": "How well the computer plays",
+                    "label": "Difficulty",
                     "choices": Level::ALL,
                     "default": Level::Medium,
+                    "perComputer": true,
                 },
             },
         })

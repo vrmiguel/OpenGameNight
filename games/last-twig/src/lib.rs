@@ -761,9 +761,10 @@ impl Game for LastTwig {
             "options": {
                 "target": { "label": "Points to win", "choices": [100, 200, 300], "default": 200 },
                 "level": {
-                    "label": "How well the computer plays",
+                    "label": "Difficulty",
                     "choices": Level::ALL,
                     "default": Level::Medium,
+                    "perComputer": true,
                 },
             },
         })

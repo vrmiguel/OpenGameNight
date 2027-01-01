@@ -15,7 +15,10 @@
   const spectators = $derived(room.members.filter((m) => !m.seat));
   const taken = $derived(room.members.filter((m) => m.seat).length);
   const hostName = $derived(room.members.find((m) => m.id === room.host)?.nickname ?? "the host");
-  const options = $derived(Object.entries(manifest?.options ?? {}));
+  const allOptions = $derived(Object.entries(manifest?.options ?? {}));
+  const options = $derived(allOptions.filter(([, def]) => !def.perComputer));
+  /** What every computer player has of its own, chosen next to it. */
+  const computerOptions = $derived(allOptions.filter(([, def]) => def.perComputer));
 
   /** The host looking for another game, with one chosen already. */
   let picking = $state(false);
@@ -130,11 +133,39 @@
                   {#if who.id === room.host}<span class="badge">Host</span>{/if}
                   {#if who.id === room.you}<span class="badge">You</span>{/if}
                   {#if !who.here}<span class="badge">Away</span>{/if}
+                  {#if who.computer && !room.isHost}
+                    {#each computerOptions as [name] (name)}<span class="badge">{String(who.options[name])}</span>{/each}
+                  {/if}
                 </span>
                 {#if who.computer && room.isHost}
-                  <button class="btn small" aria-label="Remove {who.nickname} from {seat.name}" onclick={() => room.setComputer(seat.id, false)}>
-                    Remove
-                  </button>
+                  {#each computerOptions as [name, def] (name)}
+                    <div class="toggle" role="radiogroup" aria-label="{def.label} of {who.nickname}">
+                      {#each def.choices as choice, i (i)}
+                        <label>
+                          <input
+                            type="radio"
+                            name="{seat.id}-{name}"
+                            checked={choice === who.options[name]}
+                            onchange={() => room.setComputerOptions(seat.id, { ...who.options, [name]: choice })}
+                          />
+                          <span>{String(choice)}</span>
+                        </label>
+                      {/each}
+                    </div>
+                  {/each}
+                  <button
+                    class="btn small ghost remove"
+                    aria-label="Remove {who.nickname} from {seat.name}"
+                    title="Remove"
+                    onclick={() => room.setComputer(seat.id, false)}>✕</button
+                  >
+                {:else if who.id === room.you}
+                  <button
+                    class="btn small ghost remove"
+                    aria-label="Stop playing as {seat.name}"
+                    title="Stop playing"
+                    onclick={() => room.sit(null)}>✕</button
+                  >
                 {/if}
               {:else}
                 <span class="empty">{seat.needed ? "Needed" : "Open"}</span>
@@ -155,23 +186,18 @@
 
     <section>
       <h3 class="eyebrow">Spectators {#if spectators.length}<span class="count">{spectators.length}</span>{/if}</h3>
-      <div class="spectators">
-        {#if spectators.length}
-          <ul class="people">
-            {#each spectators as m (m.id)}
-              <li class:away={!m.here}>
-                <Avatar name={m.nickname} size={24} away={!m.here} />
-                {m.nickname}{#if m.id === room.host}<span class="badge">Host</span>{/if}{#if m.id === room.you}<span class="badge">You</span>{/if}
-              </li>
-            {/each}
-          </ul>
-        {:else}
-          <p class="muted">No one's spectating.</p>
-        {/if}
-        {#if room.me?.seat}
-          <button class="btn small" onclick={() => room.sit(null)}>Spectate instead</button>
-        {/if}
-      </div>
+      {#if spectators.length}
+        <ul class="people">
+          {#each spectators as m (m.id)}
+            <li class:away={!m.here}>
+              <Avatar name={m.nickname} size={24} away={!m.here} />
+              {m.nickname}{#if m.id === room.host}<span class="badge">Host</span>{/if}{#if m.id === room.you}<span class="badge">You</span>{/if}
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        <p class="muted">No one's spectating.</p>
+      {/if}
     </section>
 
     <section>
@@ -342,6 +368,53 @@
   .taker .btn {
     gap: 0.25em;
   }
+  .taker .remove {
+    width: 30px;
+    padding: 0;
+  }
+  /* A few choices side by side, the chosen one filled in. */
+  .toggle {
+    display: flex;
+    flex: none;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--corner);
+    background: #fff;
+  }
+  .toggle label {
+    position: relative;
+    flex: 1;
+    cursor: pointer;
+  }
+  .toggle label + label {
+    border-left: 1px solid var(--rule);
+  }
+  .toggle input {
+    position: absolute;
+    opacity: 0;
+  }
+  .toggle span {
+    display: grid;
+    place-items: center;
+    min-height: 28px;
+    padding: 0 0.6rem;
+    border-radius: 2px;
+    color: var(--ink-2);
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-transform: capitalize;
+    transition: background 0.12s;
+  }
+  .toggle label:hover span {
+    background: rgba(31, 27, 22, 0.06);
+  }
+  .toggle input:checked + span {
+    background: var(--brass);
+    color: #2b1d05;
+  }
+  .toggle input:focus-visible + span {
+    outline: 3px solid var(--ink);
+    outline-offset: 1px;
+  }
   .empty {
     flex: 1;
     color: var(--muted);
@@ -358,13 +431,6 @@
     text-transform: lowercase;
   }
 
-  .spectators {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.8rem;
-    flex-wrap: wrap;
-  }
   .people {
     list-style: none;
     margin: 0;
@@ -544,6 +610,18 @@
     }
     .who {
       min-width: 6rem;
+    }
+    /* Under the computer's name, where there's room for a finger. */
+    .toggle {
+      order: 1;
+      flex: 1 0 100%;
+    }
+    .toggle span,
+    .taker .remove {
+      min-height: 36px;
+    }
+    .taker .remove {
+      width: 36px;
     }
     /* The row says as whom. */
     .as {

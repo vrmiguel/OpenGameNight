@@ -12,7 +12,15 @@ const good = (die: Thing) => die.value! >= 5;
 
 /** Has whoever's turn it is roll all four, until someone has a hand under 20 with a die to keep and one to roll. */
 async function untilAChoice(players: readonly Player[], press: (p: Player) => Promise<void>) {
+  const host = players[0]!;
+  const over = host.page.locator(".result");
   for (let i = 0; i < 20; i++) {
+    await expect.poll(async () => (await over.isVisible()) || (await host.myTurn()) || (await players[1]!.myTurn())).toBe(true);
+    // Whoever rolls exactly 20 has won already: on to another game.
+    if (await over.isVisible()) {
+      await host.button("Play again").click();
+      await expect(over).toHaveCount(0);
+    }
     const p = await whoseTurn(players);
     const hand = inZone(await p.things(), mat(p));
     const sum = hand.reduce((sum, die) => sum + die.value!, 0);

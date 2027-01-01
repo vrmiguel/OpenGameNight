@@ -435,6 +435,17 @@ impl Client {
             .await
     }
 
+    pub async fn set_computer_options(
+        &mut self,
+        seat: &str,
+        options: Value,
+    ) -> Result<(), Refusal> {
+        let seat = seat.to_owned();
+        let options = options.as_object().unwrap().clone();
+        self.request(|id| ClientMessage::SetComputerOptions { id, seat, options })
+            .await
+    }
+
     pub async fn choose_game(&mut self, pack: Option<&str>) -> Result<(), Refusal> {
         let pack = pack.map(str::to_owned);
         self.request(|id| ClientMessage::ChooseGame { id, pack })

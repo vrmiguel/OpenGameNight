@@ -880,11 +880,24 @@ impl Room {
         seat: Option<&str>,
         call: impl FnOnce(&dyn Rules, &ViewCtx<'_>) -> Result<T, HookError>,
     ) -> Result<Option<T>, Error> {
+        self.view_hook_with(&self.options, hook, seat, call)
+    }
+
+    fn view_hook_with<T>(
+        &self,
+        options: &Map<String, Value>,
+        hook: &'static str,
+        seat: Option<&str>,
+        call: impl FnOnce(&dyn Rules, &ViewCtx<'_>) -> Result<T, HookError>,
+    ) -> Result<Option<T>, Error> {
         let Some(rules) = self.rules.as_deref().filter(|_| self.enforce) else {
             return Ok(None);
         };
         let ctx = ViewCtx {
-            info: self.info(),
+            info: Info {
+                options,
+                ..self.info()
+            },
             table: self.game.table.seen_by(Viewer::of(seat)),
             state: &self.game.state,
             active: &self.game.active,
@@ -919,11 +932,25 @@ impl Room {
     /// over or the rules are off. Nothing happens until it's given to
     /// [`Room::act`].
     pub fn bot(&mut self, seat: &str) -> Result<Option<Action>, Error> {
+        self.bot_with(seat, &Map::new())
+    }
+
+    /// The same, for a computer player with options of its own: see
+    /// [`Manifest::computer_options`]. The others are the table's.
+    pub fn bot_with(
+        &mut self,
+        seat: &str,
+        own: &Map<String, Value>,
+    ) -> Result<Option<Action>, Error> {
         if self.game.result.is_some() || !self.game.active.iter().any(|s| s == seat) {
             return Ok(None);
         }
         let mut random = self.bots.clone();
-        let action = self.view_hook("bot", Some(seat), |r, ctx| r.bot(seat, &mut random, ctx));
+        let mut options = self.options.clone();
+        options.extend(own.clone());
+        let action = self.view_hook_with(&options, "bot", Some(seat), |r, ctx| {
+            r.bot(seat, &mut random, ctx)
+        });
         self.bots = random;
         Ok(action?.flatten())
     }

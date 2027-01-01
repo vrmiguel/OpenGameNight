@@ -31,7 +31,7 @@
           <b class:away={who && !who.here}>
             {who?.nickname ?? room.view?.players[seat.id] ?? "Open"}{#if who?.id === room.you}<span class="you">(you)</span>{/if}
           </b>
-          <small>{seat.name}{#if who && !who.here} · away{/if}</small>
+          <small>{seat.name}{#if who && !who.here} · away{/if}{#each Object.values(who?.options ?? {}) as option}{` · ${option}`}{/each}</small>
         </span>
         {#if canTake(seat.id)}
           <button class="btn small brass" onclick={() => room.sit(seat.id)}>Take over</button>

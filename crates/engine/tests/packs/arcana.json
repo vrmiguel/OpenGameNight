@@ -41,13 +41,14 @@
       "default": "off"
     },
     "level": {
-      "label": "How well the computer plays",
+      "label": "Difficulty",
       "choices": [
         "easy",
         "medium",
         "hard"
       ],
-      "default": "medium"
+      "default": "medium",
+      "perComputer": true
     }
   },
   "assets": {

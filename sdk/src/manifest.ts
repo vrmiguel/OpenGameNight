@@ -83,6 +83,11 @@ export interface OptionDef {
   readonly label: string;
   readonly choices: readonly OptionValue[];
   readonly default: OptionValue;
+  /**
+   * Every computer player has its own, such as how well it plays: the host chooses it by
+   * the computer's side, and only `bot` is given it. Everything else has the default.
+   */
+  readonly perComputer?: boolean;
 }
 
 export interface SeatDef {

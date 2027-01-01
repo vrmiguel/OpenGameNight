@@ -158,7 +158,7 @@ const manifest = defineManifest({
   objects: PLAYERS.flatMap(box),
   options: {
     target: { label: "Points to win", choices: [2000, 4000, 8000], default: 2000 },
-    level: { label: "How well the computer plays", choices: ["easy", "medium", "hard"], default: "medium" },
+    level: { label: "Difficulty", choices: ["easy", "medium", "hard"], default: "medium", perComputer: true },
   },
 });
 

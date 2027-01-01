@@ -240,9 +240,10 @@ impl Game for FourInARow {
             "objects": [{ "proto": Proto::Frame, "at": { "free": [0, 0, -4] } }],
             "options": {
                 "level": {
-                    "label": "How well the computer plays",
+                    "label": "Difficulty",
                     "choices": Level::ALL,
                     "default": Level::Medium,
+                    "perComputer": true,
                 },
             },
         })

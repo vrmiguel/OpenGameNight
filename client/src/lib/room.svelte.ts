@@ -281,6 +281,9 @@ export class Room {
   sit = (seat: string | null) => this.#do((id) => ({ type: "sit", id, seat }));
   /** Puts a computer player in a free seat, or takes it away: host only. */
   setComputer = (seat: string, plays: boolean) => this.#do((id) => ({ type: "set_computer", id, seat, plays }));
+  /** Chooses what the computer player in a seat has of its own, such as how well it plays: host only. */
+  setComputerOptions = (seat: string, options: Record<string, OptionValue>) =>
+    this.#do((id) => ({ type: "set_computer_options", id, seat, options }));
   setOptions = (options: Record<string, OptionValue>) => this.#do((id) => ({ type: "set_options", id, options }));
   setRules = (rules: boolean) => this.#do((id) => ({ type: "set_rules", id, rules }));
   start = () => this.#do((id) => ({ type: "start", id }));

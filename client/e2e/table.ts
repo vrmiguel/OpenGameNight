@@ -242,7 +242,7 @@ export class Table {
         await page.getByRole("button", { name: "Join the room" }).click();
       }
       await page.getByRole("button", { name: /^Play as / }).first().click();
-      await expect(page.getByRole("button", { name: "Spectate instead" })).toBeVisible();
+      await expect(page.getByRole("button", { name: /^Stop playing as / })).toBeVisible();
       seated.push(new Player(page, name));
     }
     if (start) await begin(seated[0]!);

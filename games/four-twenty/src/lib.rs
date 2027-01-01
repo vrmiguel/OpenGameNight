@@ -459,9 +459,10 @@ impl Game for FourTwenty {
             "objects": objects,
             "options": {
                 "level": {
-                    "label": "How well the computer plays",
+                    "label": "Difficulty",
                     "choices": Level::ALL,
                     "default": Level::Medium,
+                    "perComputer": true,
                 },
             },
         })

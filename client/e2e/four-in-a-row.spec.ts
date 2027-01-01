@@ -199,7 +199,7 @@ for (const phone of [false, true]) {
     await ana!.button("Remove Computer from Yellow").click();
     await ana!.button("Add computer as Yellow").click();
     await expect(ana!.button("Remove Computer from Yellow")).toBeVisible();
-    await page.getByLabel("How well the computer plays").selectOption("easy");
+    await page.getByRole("radiogroup", { name: "Difficulty of Computer" }).getByText("easy").click();
     await begin(ana!);
 
     const over = page.locator(".result");

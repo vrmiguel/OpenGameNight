@@ -362,7 +362,14 @@ test("Arcana: alone against three computers, who take their turns", async ({ tab
   const [ana] = await table.sitDown("Arcana", 1, { start: false });
   const { page } = ana!;
   for (const seat of ["Player 2", "Player 3", "Player 4"]) await ana!.button(`Add computer as ${seat}`).click();
-  await page.getByLabel("How well the computer plays").selectOption("hard");
+  // One of each, chosen next to them rather than for the whole table.
+  for (const [name, level] of [["Computer", "easy"], ["Computer 3", "hard"]] as const) {
+    await page.getByRole("radiogroup", { name: `Difficulty of ${name}`, exact: true }).getByText(level).click();
+  }
+  await expect(page.getByLabel("Difficulty", { exact: true })).toHaveCount(0);
+  for (const [i, level] of ["easy", "medium", "hard"].entries()) {
+    await expect(page.locator(".slot").nth(i + 1).getByRole("radio", { checked: true }), level).toHaveAccessibleName(level);
+  }
   await begin(ana!);
   await expect(page.locator(".status.mine")).toBeVisible();
 

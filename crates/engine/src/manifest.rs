@@ -385,6 +385,9 @@ pub struct OptionDef {
     /// Strings, numbers or booleans.
     pub choices: Vec<Value>,
     pub default: Value,
+    /// Every computer player has its own, which only its `bot` hook is given.
+    #[serde(default, rename = "perComputer")]
+    pub per_computer: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -420,6 +423,20 @@ impl Manifest {
             }
             options.insert(name.clone(), value.clone());
         }
+        Ok(options)
+    }
+
+    /// The options a computer player has of its own, as chosen or by default. Refuses
+    /// what `options_with_defaults` does, and options that are the whole table's.
+    pub fn computer_options(
+        &self,
+        given: &serde_json::Map<String, serde_json::Value>,
+    ) -> Result<serde_json::Map<String, serde_json::Value>, String> {
+        let mut options = self.options_with_defaults(given)?;
+        if let Some(name) = given.keys().find(|n| !self.options[*n].per_computer) {
+            return Err(format!("option {name} is the whole table's"));
+        }
+        options.retain(|name, _| self.options[name].per_computer);
         Ok(options)
     }
 

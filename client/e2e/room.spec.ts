@@ -219,7 +219,7 @@ test.describe("on a phone", () => {
     const start = ana!.button("Start the game");
     await ana!.button("Add computer as Yellow").click();
     await expect(start).toBeEnabled();
-    await ana!.button("Spectate instead").click();
+    await ana!.button("Stop playing as Red").click();
     await expect(ana!.page.getByText("Waiting for 1 more player.")).toBeVisible();
     await ana!.button("Add computer as Red").click();
     await expect(ana!.page.getByText("At least one person has to play.")).toBeVisible();
@@ -233,7 +233,8 @@ test.describe("on a phone", () => {
     const [host, ben] = await table.sitDown("Chess", 2, { phone: true });
     await host!.confirm("Resign", "Yes, resign");
     await ben!.button("Sides").click();
-    await ben!.button("Spectate instead").click();
+    await ben!.button("Stop playing as Black").click();
+    await expect(ben!.page.getByText("No one's spectating.")).toHaveCount(0);
     await expect(ben!.button("Play as Black")).toBeVisible();
     await host!.button("Play again").click();
     await expect(host!.page.getByText("Waiting for 1 more player.")).toBeVisible();
@@ -250,6 +251,9 @@ test.describe("on a phone", () => {
     const lefts = await rows.locator(".who").evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().left)));
     expect(new Set(lefts).size, `${lefts}`).toBe(1);
     // The last is open, with a button for a computer and one to play.
+    // A computer's whole name fits beside what's chosen for it.
+    const cut = await rows.locator(".who b").evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth).length);
+    expect(cut, "names cut short").toBe(0);
     const name = (await rows.last().locator(".side").boundingBox())!;
     const button = (await rows.last().getByRole("button").first().boundingBox())!;
     expect(button.x).toBeGreaterThan(name.x + name.width);

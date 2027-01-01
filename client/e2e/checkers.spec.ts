@@ -14,7 +14,7 @@ for (const phone of [false, true]) {
     const { page } = ana;
     await ana.button("Add computer as Red").click();
     await expect(ana.button("Remove Computer from Red")).toBeVisible();
-    await page.getByLabel("How well the computer plays").selectOption("hard");
+    await page.getByRole("radiogroup", { name: "Difficulty of Computer" }).getByText("hard").click();
     await begin(ana);
 
     const myMove = page.locator(".status.mine");

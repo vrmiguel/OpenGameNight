@@ -1119,6 +1119,70 @@ async fn a_room_with_only_computers_left_closes_and_never_makes_one_the_host() {
     assert_eq!(server.peek(&code).await.0, 404);
 }
 
+#[tokio::test]
+async fn each_computer_has_options_of_its_own_which_the_host_chooses() {
+    // Computers press the button for how well they play.
+    let rules = turns(
+        "if (ctx.state.n === 2) ctx.end({ winners: [], reason: ctx.options.level });",
+        r#"return { kind: "button", button: ctx.options.level };"#,
+    )
+    .replace(r#"" goes""#, r#"" is " + intent.button"#)
+    .replace(
+        r#"[{ kind: "button", id: "go", label: "Go" }]"#,
+        r#"["easy", "medium", "hard"].map((id) => ({ kind: "button", id, label: id }))"#,
+    );
+    let pack = small_pack(&rules).replace(
+        "assets: {},",
+        r#"assets: {}, options: {
+          level: { label: "Difficulty", choices: ["easy", "medium", "hard"], default: "medium", perComputer: true },
+          length: { label: "Length", choices: [1, 2], default: 1 },
+        },"#,
+    );
+    let server = TestServer::with(settings(), &[("small", pack)]).await;
+    let mut room = server.room("org.tabletop.small", &["Ana", "Ben"]).await;
+    let [ana, ben] = &mut room[..] else { panic!() };
+    let level = |c: &Client, seat: &str| {
+        let sitting = c.members.iter().find(|m| m.seat.as_deref() == Some(seat));
+        let level = sitting.unwrap().options.get("level");
+        level.map_or(String::new(), |l| l.as_str().unwrap().to_owned())
+    };
+    let hard = || serde_json::json!({ "level": "hard" });
+    let no_seat = Err(Refusal::NoSuchSeat);
+
+    assert_eq!(ana.set_computer_options("a", hard()).await, no_seat);
+    assert_eq!(ana.set_computer("a", true).await, Ok(()));
+    assert_eq!(ana.set_computer("b", true).await, Ok(()));
+    assert_eq!(level(ana, "a"), "medium");
+    assert_eq!(ana.set_computer_options("a", hard()).await, Ok(()));
+    assert_eq!(level(ana, "a"), "hard");
+    assert_eq!(level(ana, "b"), "medium", "only that one's");
+
+    // Not by anyone else, for a person, or with what isn't a computer's to have.
+    let not_host = Err(Refusal::NotHost);
+    assert_eq!(ben.set_computer_options("b", hard()).await, not_host);
+    assert_eq!(ana.sit(Some("c")).await, Ok(()));
+    assert_eq!(level(ana, "c"), "");
+    assert_eq!(ana.set_computer_options("c", hard()).await, no_seat);
+    for bad in [
+        serde_json::json!({ "level": "best" }),
+        serde_json::json!({ "length": 2 }),
+    ] {
+        let refused = ana.set_computer_options("b", bad).await;
+        assert!(matches!(refused, Err(Refusal::BadOptions { .. })));
+    }
+
+    assert_eq!(ana.start().await, Ok(()));
+    let not_now = Err(Refusal::NotNow);
+    assert_eq!(ana.set_computer_options("b", hard()).await, not_now);
+    ana.until(|c| c.log.len() == 2).await;
+    assert_eq!(ana.log, ["a is hard", "b is medium"]);
+    let result = ana.game.as_ref().unwrap().result.clone().unwrap();
+    assert_eq!(result.reason, "medium", "the table's, by default");
+
+    // It's the same one that plays again.
+    assert_eq!(level(ana, "a"), "hard");
+}
+
 /// A pack for two or three with two tokens on the left, two in A's hand, two dice, and these rules.
 fn small_pack(rules: &str) -> String {
     let manifest = r##"{

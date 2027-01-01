@@ -36,7 +36,7 @@ turn?: number, } | { "kind": "shift", objects: Array<string>, by: Cell, } | { "k
  * with the same `id`: [`ServerMessage::Accepted`], [`ServerMessage::Refused`],
  * [`ServerMessage::Hints`] or [`ServerMessage::Pong`].
  */
-export type ClientMessage = { "type": "hello", code: string, token: Token, } | { "type": "sit", id: number, seat: string | null, } | { "type": "set_computer", id: number, seat: string, plays: boolean, } | { "type": "set_options", id: number, options: Record<string, OptionValue>, } | { "type": "set_rules", id: number, rules: boolean, } | { "type": "start", id: number, } | { "type": "choose_game", id: number, pack: string | null, } | { "type": "end_game", id: number, } | { "type": "act", id: number, 
+export type ClientMessage = { "type": "hello", code: string, token: Token, } | { "type": "sit", id: number, seat: string | null, } | { "type": "set_computer", id: number, seat: string, plays: boolean, } | { "type": "set_computer_options", id: number, seat: string, options: Record<string, OptionValue>, } | { "type": "set_options", id: number, options: Record<string, OptionValue>, } | { "type": "set_rules", id: number, rules: boolean, } | { "type": "start", id: number, } | { "type": "choose_game", id: number, pack: string | null, } | { "type": "end_game", id: number, } | { "type": "act", id: number, 
 /**
  * The game this is for, from [`ServerMessage::Update`].
  */
@@ -101,7 +101,11 @@ here: boolean, seat: string | null,
 /**
  * The server plays this seat.
  */
-computer: boolean, };
+computer: boolean, 
+/**
+ * The options a computer player has of its own; none for a person.
+ */
+options: Record<string, OptionValue>, };
 
 /**
  * Opens a room for a game, with its first member, who is its host.

@@ -414,7 +414,7 @@ var pack = (() => {
     objects: [{ proto: "board", at: { free: [0, 0, 0] } }],
     options: {
       turnTime: { label: "Seconds a turn", choices: [60, 90, 120, "none"], default: 90 },
-      level: { label: "How well the computer plays", choices: ["easy", "medium", "hard"], default: "medium" }
+      level: { label: "Difficulty", choices: ["easy", "medium", "hard"], default: "medium", perComputer: true }
     }
   });
   var SIGN = { square: "□", round: "○" };

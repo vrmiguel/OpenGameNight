@@ -381,9 +381,10 @@ impl Game for Hex {
             "options": {
                 "swap": { "label": "Swap rule", "choices": Swap::ALL, "default": Swap::On },
                 "level": {
-                    "label": "How well the computer plays",
+                    "label": "Difficulty",
                     "choices": Level::ALL,
                     "default": Level::Medium,
+                    "perComputer": true,
                 },
             },
         })

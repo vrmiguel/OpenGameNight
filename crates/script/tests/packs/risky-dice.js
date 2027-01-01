@@ -338,7 +338,7 @@ var pack = (() => {
     objects: PLAYERS.flatMap(box),
     options: {
       target: { label: "Points to win", choices: [2e3, 4e3, 8e3], default: 2e3 },
-      level: { label: "How well the computer plays", choices: ["easy", "medium", "hard"], default: "medium" }
+      level: { label: "Difficulty", choices: ["easy", "medium", "hard"], default: "medium", perComputer: true }
     }
   });
   var name = (seat2) => manifest.seats.find((s) => s.id === seat2).name;

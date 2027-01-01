@@ -489,9 +489,10 @@ impl Game for Arcana {
             "options": {
                 "stacking": { "label": "Draw stacking", "choices": Stacking::ALL, "default": Stacking::Off },
                 "level": {
-                    "label": "How well the computer plays",
+                    "label": "Difficulty",
                     "choices": Level::ALL,
                     "default": Level::Medium,
+                    "perComputer": true,
                 },
             },
             "assets": {

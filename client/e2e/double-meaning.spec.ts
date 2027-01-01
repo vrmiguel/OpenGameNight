@@ -153,7 +153,7 @@ test("Double Meaning: a half-typed clue outlasts a dropped connection and a new 
 test("Double Meaning can't start without a clue-giver and a guesser on each side", async ({ table }) => {
   const [host, ...others] = await table.sitDown("Double Meaning", 4, { start: false });
   await expect(host!.button("Start the game")).toBeEnabled();
-  await others[2]!.page.getByRole("button", { name: "Spectate instead" }).click();
+  await others[2]!.page.getByRole("button", { name: /^Stop playing as / }).click();
   await expect(host!.page.getByText("Waiting for 1 more player.")).toBeVisible();
   await others[2]!.button("Play as Red guesser 2").click();
   await expect(host!.page.getByText("Someone has to play as Blue guesser.")).toBeVisible();

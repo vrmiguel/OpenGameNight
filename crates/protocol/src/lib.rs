@@ -150,6 +150,14 @@ pub enum ClientMessage {
     /// only, between games, for a game that has them ([`ServerMessage::Game`]),
     /// played by its rules: turning the rules off sends them away.
     SetComputer { id: u32, seat: String, plays: bool },
+    /// Choose the options that the computer player in a seat has of its own: those the
+    /// manifest marks `perComputer`. Host only, between games.
+    SetComputerOptions {
+        id: u32,
+        seat: String,
+        #[cfg_attr(feature = "ts", ts(type = "Record<string, OptionValue>"))]
+        options: Map<String, Value>,
+    },
     /// Choose the game's options. Host only, between games.
     SetOptions {
         id: u32,
@@ -445,6 +453,9 @@ pub struct Member {
     pub seat: Option<String>,
     /// The server plays this seat.
     pub computer: bool,
+    /// The options a computer player has of its own; none for a person.
+    #[cfg_attr(feature = "ts", ts(type = "Record<string, OptionValue>"))]
+    pub options: Map<String, Value>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
