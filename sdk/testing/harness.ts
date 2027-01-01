@@ -971,10 +971,14 @@ export function harness<const M extends Manifest, S extends JsonObject>(game: Ga
     hints(seat: Seat, object: ObjectId) {
       return rules?.hints?.(seat, object, viewCtx(seat)) ?? [];
     },
-    /** What a computer player in `seat` would do now; null if it waits, isn't active or the pack has none. */
-    bot(seat: Seat): BotMove<N> | null {
+    /**
+     * What a computer player in `seat` would do now; null if it waits, isn't active or the pack has none.
+     * `own` are options it has of its own (see `OptionDef.perComputer`), over the table's.
+     */
+    bot(seat: Seat, own: Partial<N["options"]> = {}): BotMove<N> | null {
       if (result || !active.includes(seat)) return null;
-      return rules?.bot?.(seat, { ...viewCtx(seat), random: botRandom }) ?? null;
+      const ctx = viewCtx(seat);
+      return rules?.bot?.(seat, { ...ctx, options: { ...ctx.options, ...own }, random: botRandom }) ?? null;
     },
     /** The id `seat` knows `object` by right now. */
     aliasOf(seat: Seat | null, object: ObjectId) {

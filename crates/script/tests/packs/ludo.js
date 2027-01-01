@@ -10,9 +10,9 @@ var pack = (() => {
   };
   var __copyProps = (to, from, except, desc) => {
     if (from && typeof from === "object" || typeof from === "function") {
-      for (let key2 of __getOwnPropNames(from))
-        if (!__hasOwnProp.call(to, key2) && key2 !== except)
-          __defProp(to, key2, { get: () => from[key2], enumerable: !(desc = __getOwnPropDesc(from, key2)) || desc.enumerable });
+      for (let key of __getOwnPropNames(from))
+        if (!__hasOwnProp.call(to, key) && key !== except)
+          __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
     }
     return to;
   };
@@ -50,11 +50,108 @@ var pack = (() => {
     return a.col === b.col && a.row === b.row;
   }
 
+  // games/ludo/way.ts
+  var IN_YARD = -1;
+  var LAST_SHARED = 50;
+  var HOME = 56;
+  var SAFE_STEPS = [0, 8, 13, 21, 26, 34, 39, 47];
+  var ROUND = 52;
+  var isSafe = (step) => step > LAST_SHARED || SAFE_STEPS.includes(step);
+  function passedAt(step, quarters) {
+    if (step < 0 || step > LAST_SHARED) return null;
+    const theirs = (step - ROUND / 4 * quarters + 2 * ROUND) % ROUND;
+    return theirs > LAST_SHARED ? null : theirs;
+  }
+
+  // games/ludo/think.ts
+  function caughtBy(by, step, side) {
+    const at = passedAt(step, side.quarter - by.quarter);
+    return !isSafe(step) && at !== null && side.steps.includes(at);
+  }
+  var catches = ({ me, others }, to) => others.some((o) => caughtBy(me, to, o));
+  function after({ me, others }, { from, to }) {
+    const steps = [...me.steps];
+    steps[steps.indexOf(from)] = to;
+    return {
+      me: { ...me, steps },
+      others: others.map((o) => {
+        if (!caughtBy(me, to, o)) return o;
+        const at = passedAt(to, o.quarter - me.quarter);
+        return { ...o, steps: o.steps.map((s) => s === at ? IN_YARD : s) };
+      })
+    };
+  }
+  function byRule(position, moves) {
+    const worth = ({ from, to }) => (catches(position, to) ? 1e3 : 0) + (to === HOME ? 500 : 0) + (from === IN_YARD ? 400 : 0) + (isSafe(to) ? 200 : 0) + from;
+    return moves.reduce((best, m) => worth(m) > worth(best) ? m : best);
+  }
+  var YARD = -20;
+  var SAFE = 3;
+  var RISK = 0.67;
+  var CHANCE = 0.35;
+  var AGAIN = 8;
+  var worthOf = (step) => step === IN_YARD ? YARD : step + (isSafe(step) ? SAFE : 0);
+  function danger(by, step, side) {
+    const at = passedAt(step, by.quarter - side.quarter);
+    if (at === null) return 0;
+    const now = /* @__PURE__ */ new Set();
+    const next = /* @__PURE__ */ new Set();
+    for (const s of by.steps) {
+      const far = at - s;
+      if (s === IN_YARD) next.add(at);
+      else if (far > 6) next.add(far - 6);
+      else if (far > 0) now.add(far);
+    }
+    let rolls = now.size;
+    if (!now.has(6)) {
+      for (let n = 1; n <= 6; n++) if (now.has(n) || next.has(n)) rolls += 1 / 6;
+    }
+    return rolls / 6;
+  }
+  function judge({ me, others }, blocks) {
+    const atStake = (side, by) => side.steps.reduce((sum, step, i) => {
+      if (step === IN_YARD || isSafe(step)) return sum;
+      if (blocks && side.steps.some((s, j) => s === step && j !== i)) return sum;
+      const stays = by.reduce((p, other) => p * (1 - danger(other, step, side)), 1);
+      return sum + (1 - stays) * (worthOf(step) - YARD);
+    }, 0);
+    const total = (side) => side.steps.reduce((sum, s) => sum + worthOf(s), 0);
+    const theirs = others.reduce((sum, o) => sum + total(o) - CHANCE * atStake(o, [me]), 0);
+    return total(me) - RISK * atStake(me, others) - theirs / others.length;
+  }
+  function outcome(position, move, ahead = true) {
+    const { rolled: rolled2, outOnOne, bonus, blocks } = position;
+    const sides = after(position, move);
+    const again = rolled2 === 6 || bonus && (move.to === HOME || catches(position, move.to));
+    if (!again) return judge(sides, blocks);
+    if (!ahead) return judge(sides, blocks) + AGAIN;
+    let sum = 0;
+    for (let roll2 = 1; roll2 <= 6; roll2++) {
+      const moves = [...new Set(sides.me.steps)].flatMap((from) => {
+        const out = from === IN_YARD;
+        const can = out ? roll2 === 6 || outOnOne && roll2 === 1 : from + roll2 <= HOME;
+        return can ? [{ from, to: out ? 0 : from + roll2 }] : [];
+      });
+      const next = { ...position, ...sides, rolled: roll2 };
+      sum += moves.length ? Math.max(...moves.map((m) => outcome(next, m, false))) : judge(sides, blocks);
+    }
+    return sum / 6;
+  }
+  function byWeighing(position, moves) {
+    const worth = moves.map((m) => outcome(position, m));
+    return moves[worth.indexOf(Math.max(...worth))];
+  }
+  function choose(level, position, moves, random) {
+    if (level === "hard") return byWeighing(position, moves);
+    if (level === "easy" && random.int(1, 2) === 1) return random.pick(moves);
+    return byRule(position, moves);
+  }
+
   // games/ludo/game.ts
   var CLOCKWISE = ["red", "green", "yellow", "blue"];
   var SIZE = 15;
   var CELL = 4;
-  var YARD = 4.5 * CELL;
+  var YARD2 = 4.5 * CELL;
   var NAME = { red: "Red", green: "Green", yellow: "Yellow", blue: "Blue" };
   var COLOR = { red: "#d0342c", green: "#2e9150", yellow: "#e9b320", blue: "#2a66c4" };
   var SIDE = { red: 0, green: 90, yellow: 180, blue: 270 };
@@ -92,12 +189,6 @@ var pack = (() => {
     for (let i = 0; i < quarters; i++) way = way.map(quarter);
     return way;
   });
-  var IN_YARD = -1;
-  var LAST_SHARED = 50;
-  var HOME = 56;
-  var SAFE_STEPS = [0, 8, 13, 21, 26, 34, 39, 47];
-  var key = (c) => `${c.col},${c.row}`;
-  var SAFE = new Set(SAFE_STEPS.map((i) => key(WAY.red[i])));
   var MASK = Array.from(
     { length: SIZE },
     (_, row2) => Array.from({ length: SIZE }, (_2, col) => CLOCKWISE.some((s) => WAY[s].some((c) => sameCell(c, { col, row: row2 }))) ? "x" : ".").join("")
@@ -105,7 +196,7 @@ var pack = (() => {
   var image = (path) => ({ kind: "image", path });
   var model = (path) => ({ kind: "model", path });
   var perSeat = (suffix, make) => Object.fromEntries(CLOCKWISE.map((s) => [`${s}-${suffix}`, make(s)]));
-  var yardAt = bySeat((_, quarters) => [[-YARD, YARD], [-YARD, -YARD], [YARD, -YARD], [YARD, YARD]][quarters]);
+  var yardAt = bySeat((_, quarters) => [[-YARD2, YARD2], [-YARD2, -YARD2], [YARD2, -YARD2], [YARD2, YARD2]][quarters]);
   var manifest = defineManifest({
     id: "org.tabletop.ludo",
     name: "Ludo",
@@ -148,7 +239,8 @@ var pack = (() => {
       bonus: { label: "Roll again for a capture or a piece home", choices: ["on", "off"], default: "on" },
       blocks: { label: "Two pieces together block the way", choices: ["off", "on"], default: "off" },
       until: { label: "Play until", choices: ["the first is home", "only one is left"], default: "the first is home" },
-      turnTime: { label: "Seconds to act", choices: [30, 60, 120, "none"], default: 60 }
+      turnTime: { label: "Seconds to act", choices: [30, 60, 120, "none"], default: 60 },
+      level: { label: "Difficulty", choices: ["easy", "medium", "hard"], default: "medium", perComputer: true }
     }
   });
   var FORCED_MS = 700;
@@ -165,9 +257,8 @@ var pack = (() => {
   var toGo = (table, seat) => stepsOf(table, seat).reduce((sum, s) => sum + HOME - s, 0);
   var boardAt = (cell) => ({ zone: "board", cell });
   function blocked(table, seat, step) {
-    const cell = WAY[seat][step];
-    if (step > LAST_SHARED || SAFE.has(key(cell))) return false;
-    const owners = table.grid("board").at(cell).map((o) => o.owner).filter((o) => o !== seat);
+    if (isSafe(step)) return false;
+    const owners = table.grid("board").at(WAY[seat][step]).map((o) => o.owner).filter((o) => o !== seat);
     return owners.some((o, i) => owners.indexOf(o) !== i);
   }
   function movesFor(table, seat, roll2, options) {
@@ -186,13 +277,21 @@ var pack = (() => {
     return out;
   }
   function victims(table, seat, step) {
-    const cell = WAY[seat][step];
-    if (step > LAST_SHARED || SAFE.has(key(cell))) return [];
-    return table.grid("board").at(cell).filter((o) => o.owner !== seat);
+    if (isSafe(step)) return [];
+    return table.grid("board").at(WAY[seat][step]).filter((o) => o.owner !== seat);
   }
-  function bestOf(table, seat, moves) {
-    const worth = (m) => (victims(table, seat, m.to).length ? 1e3 : 0) + (m.to === HOME ? 500 : 0) + (m.from === IN_YARD ? 400 : 0) + (m.to > LAST_SHARED || SAFE.has(key(WAY[seat][m.to])) ? 200 : 0) + m.from;
-    return moves.reduce((best, m) => worth(m) > worth(best) ? m : best);
+  function chosen({ table, state, options, random }, level) {
+    const { turn: seat, rolled: rolled2, order } = state;
+    const side = (s) => ({ quarter: CLOCKWISE.indexOf(s), steps: stepsOf(table, s) });
+    const position = {
+      me: side(seat),
+      others: order.filter((s) => s !== seat && !state.home.includes(s)).map(side),
+      rolled: rolled2,
+      outOnOne: options.enter === "1 or 6",
+      bonus: options.bonus === "on",
+      blocks: options.blocks === "on"
+    };
+    return choose(level, position, movesFor(table, seat, rolled2, options), random);
   }
   function startClock({ state, options, now, timer }) {
     const seconds = options.turnTime;
@@ -325,7 +424,7 @@ var pack = (() => {
         } else if (state.deadline !== null && ctx.now >= state.deadline) {
           ctx.log(`${NAME[seat]} ran out of time`);
           if (state.phase === "roll") roll(ctx);
-          else play(ctx, bestOf(table, seat, movesFor(table, seat, state.rolled, options)));
+          else play(ctx, chosen(ctx, "medium"));
         } else if (state.deadline !== null) {
           ctx.timer("tick", Math.min(1e3, state.deadline - ctx.now));
         }
@@ -359,6 +458,13 @@ var pack = (() => {
       if (result || seat !== state.turn || state.phase !== "move") return [];
       const move = movesFor(table, seat, state.rolled, options).find((m) => m.piece === object);
       return move ? [boardAt(WAY[seat][move.to])] : [];
+    },
+    bot(seat, ctx) {
+      const { state } = ctx;
+      if (state.phase === "roll") return { kind: "button", button: "roll" };
+      if (state.phase !== "move") return null;
+      const { piece, to } = chosen(ctx, ctx.options.level);
+      return { kind: "move", object: piece, to: boardAt(WAY[seat][to]) };
     },
     status(seat, { state, result, now }) {
       if (result) return `${NAME[result.winners[0]]} wins`;

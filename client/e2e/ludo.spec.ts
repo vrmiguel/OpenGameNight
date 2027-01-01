@@ -92,3 +92,24 @@ test("Ludo on a phone: the whole board fits, and a tap moves a piece", async ({ 
   }
   throw new Error("none of the pieces could move");
 });
+
+test("Ludo alone against computers: they take their turns by themselves", async ({ table }) => {
+  test.slow();
+  const [ana] = await table.sitDown("Ludo", 1, { start: false });
+  const { page } = ana!;
+  for (const seat of ["Yellow", "Green"]) await ana!.button(`Add computer as ${seat}`).click();
+  await page.getByRole("radiogroup", { name: "Difficulty of Computer 2" }).getByText("hard").click();
+  await page.getByLabel("A piece comes out on").selectOption({ label: "1 or 6" });
+  await begin(ana!);
+  const out = async (seat: string) => (await ana!.things()).some((t) => t.proto === `${seat}-piece` && onBoard(t));
+  // Until both have brought a piece out.
+  await expect
+    .poll(
+      async () => {
+        if (await ana!.button("Roll").isVisible()) await ana!.button("Roll").click();
+        return (await out("yellow")) && (await out("green"));
+      },
+      { timeout: 90_000 },
+    )
+    .toBe(true);
+});

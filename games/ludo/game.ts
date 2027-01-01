@@ -19,8 +19,10 @@
 // one place. When there's nothing to choose, the rules play it, after a moment to see
 // the die.
 //
-// This pack exercises squares that pieces share, routes that they're seen to walk, and
-// timers that keep a game moving.
+// The computer can play any seat, at three levels: see think.ts.
+//
+// This pack exercises squares that pieces share, routes that they're seen to walk,
+// timers that keep a game moving, and a computer player.
 
 import {
   button,
@@ -29,6 +31,7 @@ import {
   sameCell,
   text,
   type AreaZone,
+  type BotCtx,
   type Cell,
   type DeepReadonly,
   type GridZone,
@@ -40,6 +43,8 @@ import {
   type Prototype,
   type SeenTable,
 } from "../../sdk/src/index.ts";
+import { choose, type Level, type Side } from "./think.ts";
+import { HOME, IN_YARD, isSafe, LAST_SHARED, SAFE_STEPS } from "./way.ts";
 
 /** Clockwise, as the game goes round. */
 const CLOCKWISE = ["red", "green", "yellow", "blue"] as const;
@@ -102,16 +107,6 @@ const WAY = bySeat((_, quarters) => {
   for (let i = 0; i < quarters; i++) way = way.map(quarter);
   return way;
 });
-/** A piece in its yard, as a step. */
-const IN_YARD = -1;
-/** The last square that others pass too; from there a piece turns up its own column. */
-const LAST_SHARED = 50;
-const HOME = 56;
-/** On the way of each seat, the squares nobody is sent home from: starts and stars. */
-const SAFE_STEPS = [0, 8, 13, 21, 26, 34, 39, 47];
-
-const key = (c: Cell) => `${c.col},${c.row}`;
-const SAFE = new Set(SAFE_STEPS.map((i) => key(WAY.red[i]!)));
 
 /** The board's usable squares: every one on somebody's way. */
 const MASK = Array.from({ length: SIZE }, (_, row) =>
@@ -173,6 +168,7 @@ const manifest = defineManifest({
     blocks: { label: "Two pieces together block the way", choices: ["off", "on"], default: "off" },
     until: { label: "Play until", choices: ["the first is home", "only one is left"], default: "the first is home" },
     turnTime: { label: "Seconds to act", choices: [30, 60, 120, "none"], default: 60 },
+    level: { label: "Difficulty", choices: ["easy", "medium", "hard"], default: "medium", perComputer: true },
   },
 });
 
@@ -231,9 +227,8 @@ interface Move {
 
 /** Whether two pieces of one other player stand together on a square that isn't safe. */
 function blocked(table: Table, seat: Seat, step: number): boolean {
-  const cell = WAY[seat][step]!;
-  if (step > LAST_SHARED || SAFE.has(key(cell))) return false;
-  const owners = table.grid("board").at(cell).map((o) => o.owner).filter((o) => o !== seat);
+  if (isSafe(step)) return false;
+  const owners = table.grid("board").at(WAY[seat][step]!).map((o) => o.owner).filter((o) => o !== seat);
   return owners.some((o, i) => owners.indexOf(o) !== i);
 }
 
@@ -256,20 +251,23 @@ function movesFor(table: Table, seat: Seat, roll: number, options: N["options"])
 
 /** Whoever a piece of `seat` would send home by landing on `step`. */
 function victims(table: Table, seat: Seat, step: number) {
-  const cell = WAY[seat][step]!;
-  if (step > LAST_SHARED || SAFE.has(key(cell))) return [];
-  return table.grid("board").at(cell).filter((o) => o.owner !== seat);
+  if (isSafe(step)) return [];
+  return table.grid("board").at(WAY[seat][step]!).filter((o) => o.owner !== seat);
 }
 
-/** For a player who has run out of time: a capture, else a piece home, out or to safety, else the one furthest on. */
-function bestOf(table: Table, seat: Seat, moves: readonly Move[]): Move {
-  const worth = (m: Move) =>
-    (victims(table, seat, m.to).length ? 1000 : 0) +
-    (m.to === HOME ? 500 : 0) +
-    (m.from === IN_YARD ? 400 : 0) +
-    (m.to > LAST_SHARED || SAFE.has(key(WAY[seat][m.to]!)) ? 200 : 0) +
-    m.from;
-  return moves.reduce((best, m) => (worth(m) > worth(best) ? m : best));
+/** The move a computer of this level would play; also for a player who has run out of time. */
+function chosen({ table, state, options, random }: Pick<BotCtx<State, N>, "table" | "state" | "options" | "random">, level: Level): Move {
+  const { turn: seat, rolled, order } = state;
+  const side = (s: Seat): Side => ({ quarter: CLOCKWISE.indexOf(s), steps: stepsOf(table, s) });
+  const position = {
+    me: side(seat),
+    others: order.filter((s) => s !== seat && !state.home.includes(s)).map(side),
+    rolled,
+    outOnOne: options.enter === "1 or 6",
+    bonus: options.bonus === "on",
+    blocks: options.blocks === "on",
+  };
+  return choose(level, position, movesFor(table, seat, rolled, options), random);
 }
 
 // ---------------------------------------------------------------- turns
@@ -432,7 +430,7 @@ export default defineGame(manifest, {
       } else if (state.deadline !== null && ctx.now >= state.deadline) {
         ctx.log(`${NAME[seat]} ran out of time`);
         if (state.phase === "roll") roll(ctx);
-        else play(ctx, bestOf(table, seat, movesFor(table, seat, state.rolled, options)));
+        else play(ctx, chosen(ctx, "medium"));
       } else if (state.deadline !== null) {
         ctx.timer("tick", Math.min(1000, state.deadline - ctx.now));
       }
@@ -468,6 +466,14 @@ export default defineGame(manifest, {
     if (result || seat !== state.turn || state.phase !== "move") return [];
     const move = movesFor(table, seat, state.rolled, options).find((m) => m.piece === object);
     return move ? [boardAt(WAY[seat][move.to]!)] : [];
+  },
+
+  bot(seat, ctx) {
+    const { state } = ctx;
+    if (state.phase === "roll") return { kind: "button", button: "roll" };
+    if (state.phase !== "move") return null;
+    const { piece, to } = chosen(ctx, ctx.options.level);
+    return { kind: "move", object: piece, to: boardAt(WAY[seat][to]!) };
   },
 
   status(seat, { state, result, now }) {

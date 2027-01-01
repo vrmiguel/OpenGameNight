@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { sameCell, type NamesOf } from "../../sdk/src/index.ts";
 import { harness, seededRandom } from "../../sdk/testing/harness.ts";
 import game, { internals } from "./game.ts";
+import type { Level } from "./think.ts";
 
 type N = NamesOf<typeof game.manifest>;
 type Seat = N["seat"];
@@ -331,4 +332,75 @@ test("whole games end, whatever the options", () => {
       assert.equal(h.result!.winners.length, 1);
     }
   });
+});
+
+/** Computers play a game to its end, each at its seat's level. */
+function computers(seed: number, levels: Partial<Record<Seat, Level>>, options: Partial<N["options"]> = {}): H {
+  const h = newGame(CLOCKWISE.filter((s) => levels[s]), options, seed);
+  for (let step = 0; !h.result; step++) {
+    assert.ok(step < 20_000, `seed ${seed} never ends`);
+    const seat = h.state.turn;
+    const does = h.bot(seat, { level: levels[seat]! });
+    if (does?.kind === "button") ok(h.press(seat, does.button));
+    else if (does?.kind === "move") ok(h.move(seat, does.object, does.to));
+    else {
+      assert.equal(h.state.phase, "pass", "it only waits when there's nothing to do");
+      h.clock(1500);
+    }
+  }
+  return h;
+}
+
+test("computers play to the end, at every level and whatever the options", () => {
+  for (const level of ["easy", "medium", "hard"] as const) {
+    computers(1, { red: level, yellow: level });
+    computers(2, { red: level, green: level, yellow: level, blue: level }, { blocks: "on", until: "only one is left" });
+    computers(3, { red: level, green: level, blue: level }, { enter: "1 or 6", bonus: "off", pieces: 2, turnTime: "none" });
+  }
+});
+
+test("each level mostly beats the one below it", () => {
+  // It's a game of luck, so it takes many to tell.
+  const games = 200;
+  for (const [better, worse] of [["medium", "easy"], ["hard", "medium"]] as const) {
+    let won = 0;
+    for (let g = 0; g < games; g++) {
+      const mine = g % 2 ? "red" : "yellow";
+      const h = computers(g + 1, { red: worse, yellow: worse, [mine]: better });
+      if (h.result!.winners[0] === mine) won++;
+    }
+    assert.ok(won > 0.57 * games, `${better} won ${won} of ${games} against ${worse}`);
+  }
+});
+
+/** The step that the piece a computer of this level moves is on. */
+function picks(h: H, level: Level): number {
+  const does = h.bot(h.state.turn, { level });
+  assert.ok(does?.kind === "move");
+  return stepOf(h.state.turn, h.table.object(does.object)!.location);
+}
+
+test("the computer sends others back, and minds being sent back itself", () => {
+  // Yellow's 46 is red's 20.
+  const capture = position({ red: [17, 40], yellow: [46] });
+  roll(capture, 3);
+  for (const level of ["medium", "hard"] as const) assert.equal(picks(capture, level), 17, level);
+
+  // A 4 takes red's 24 past yellow's start, to just in front of the piece there; nobody is near the 3.
+  const ahead = position({ red: [3, 24], yellow: [0] });
+  roll(ahead, 4);
+  assert.ok(sameCell(WAY.red[28]!, WAY.yellow[2]!));
+  assert.equal(picks(ahead, "medium"), 24, "the one furthest on");
+  assert.equal(picks(ahead, "hard"), 3, "the one that stays out of reach");
+});
+
+test("hard knows that two together can't be landed on, when they block the way", () => {
+  // A 2 puts red's 28 next to its 30, or takes the 45 to its star.
+  const where = { red: [28, 30, 45], yellow: [1, 2] };
+  const block = position(where, "red", { blocks: "on" });
+  roll(block, 2);
+  assert.equal(picks(block, "hard"), 28);
+  const open = position(where);
+  roll(open, 2);
+  assert.notEqual(picks(open, "hard"), 28);
 });

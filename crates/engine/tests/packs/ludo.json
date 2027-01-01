@@ -1274,6 +1274,16 @@
         "none"
       ],
       "default": 60
+    },
+    "level": {
+      "label": "Difficulty",
+      "choices": [
+        "easy",
+        "medium",
+        "hard"
+      ],
+      "default": "medium",
+      "perComputer": true
     }
   }
 }
