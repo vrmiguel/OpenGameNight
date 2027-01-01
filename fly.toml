@@ -2,7 +2,7 @@
 #   fly deploy --ha=false
 # A deploy ends every game being played.
 
-app = "opentabletop"
+app = "opengamenight"
 primary_region = "gru"
 kill_signal = "SIGTERM"
 kill_timeout = "10s"
