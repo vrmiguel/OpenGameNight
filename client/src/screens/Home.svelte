@@ -7,6 +7,7 @@
   import Hero from "../parts/Hero.svelte";
   import GameCover from "../parts/GameCover.svelte";
   import Logo from "../parts/Logo.svelte";
+  import ticket from "../parts/ticket.svg";
   import OpenRoom from "../parts/OpenRoom.svelte";
 
   let { onEnter }: { onEnter: (joined: Joined) => void } = $props();
@@ -89,8 +90,7 @@
   {#if stage}<Backdrop under={stage} />{/if}
   <nav>
     <a class="brand" href="/" aria-label="OpenGameNight">
-      <Logo size={38} />
-      <span>OpenGameNight</span>
+      <span style:mask-image={`url("${ticket}")`}></span>
     </a>
   </nav>
 
@@ -204,6 +204,7 @@
   .page {
     min-height: 100%;
     color: #fff;
+    --logo: var(--paper);
     overflow-x: clip;
     isolation: isolate;
   }
@@ -216,15 +217,13 @@
     align-items: center;
     justify-content: space-between;
   }
-  .brand {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.6rem;
-    color: #fff;
-    text-decoration: none;
-    font: 650 1.35rem/1 var(--display);
-    font-variation-settings: "SOFT" 0, "opsz" 72;
-    letter-spacing: -0.02em;
+  /* The name on a ticket: the moth and the letters are holes the felt shows through. */
+  .brand span {
+    display: block;
+    height: 80px;
+    aspect-ratio: 3085 / 985;
+    background: var(--logo);
+    mask-size: contain;
   }
   .tag {
     font-size: 0.8rem;
