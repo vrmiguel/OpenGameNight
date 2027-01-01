@@ -7,6 +7,7 @@
   import Hero from "../parts/Hero.svelte";
   import GameCover from "../parts/GameCover.svelte";
   import Logo from "../parts/Logo.svelte";
+  import OpenRoom from "../parts/OpenRoom.svelte";
 
   let { onEnter }: { onEnter: (joined: Joined) => void } = $props();
 
@@ -17,6 +18,8 @@
   let busy = $state<string | null>(null);
   let packs = $state<PackInfo[] | null>(null);
   let offline = $state(false);
+  /** A game whose room is waiting for the player's name, or couldn't be opened: why is in `error`. */
+  let waiting = $state<{ pack: PackInfo; askName: boolean; error: string } | null>(null);
   let nameInput: HTMLInputElement | undefined = $state();
   let stage: HTMLElement | undefined = $state();
 
@@ -38,12 +41,29 @@
     const result = await attempt();
     busy = null;
     if (result.ok) {
-      keepNickname(nickname.trim());
-      onEnter(result.joined);
+      enter(result.joined);
     } else {
       error = JOIN_ERRORS[result.error];
       nameError = result.error === "bad_nickname" || result.error === "nickname_taken";
     }
+  }
+
+  function enter(joined: Joined) {
+    keepNickname(nickname.trim());
+    onEnter(joined);
+  }
+
+  /** Opens a room for a game on the list. What's missing or goes wrong is told in a pop-up: the form may be out of sight. */
+  async function openGame(pack: PackInfo) {
+    if (!nickname.trim()) {
+      waiting = { pack, askName: true, error: "" };
+      return;
+    }
+    busy = pack.id;
+    const result = await openRoom(pack.id, nickname.trim());
+    busy = null;
+    if (result.ok) enter(result.joined);
+    else waiting = { pack, askName: result.error === "bad_nickname", error: JOIN_ERRORS[result.error] };
   }
 
   /** A room's link, pasted where its code goes, leaves only the code. */
@@ -148,7 +168,7 @@
             <button
               class="btn primary"
               disabled={busy !== null}
-              onclick={() => go(pack.id, () => openRoom(pack.id, nickname.trim()))}
+              onclick={() => openGame(pack)}
             >
               {busy === pack.id ? "Opening…" : "Open a room"}
             </button>
@@ -157,6 +177,22 @@
       </ul>
     {/if}
   </section>
+
+  {#if waiting}
+    {@const { pack, askName, error } = waiting}
+    <OpenRoom
+      game={pack.name}
+      {nickname}
+      {askName}
+      {error}
+      busy={busy !== null}
+      onOpen={(name) => {
+        nickname = name;
+        void openGame(pack);
+      }}
+      onClose={() => (waiting = null)}
+    />
+  {/if}
 
   <footer>
     <Logo size={22} />
