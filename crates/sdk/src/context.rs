@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use std::marker::PhantomData;
 use std::ops::Deref;
 
-use opentabletop_engine as engine;
-use opentabletop_engine::{Cell, ObjectId};
+use opengamenight_engine as engine;
+use opengamenight_engine::{Cell, ObjectId};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value, json};

@@ -10,7 +10,7 @@ use serde_json::Value;
 /// variant for each, or for each kind of them. Derive it:
 ///
 /// ```
-/// use opentabletop_sdk::Name;
+/// use opengamenight_sdk::Name;
 ///
 /// #[derive(Clone, Copy, PartialEq, Eq, Name)]
 /// enum Color { Red, DarkBlue }
@@ -33,7 +33,7 @@ use serde_json::Value;
 /// A name only goes where the pack has such a thing. This compiles:
 ///
 /// ```
-/// # use opentabletop_sdk::{Game, SeenTable};
+/// # use opengamenight_sdk::{Game, SeenTable};
 /// fn right<G: Game>(table: &SeenTable<G>, grid: G::Grid) {
 ///     table.grid(grid);
 /// }
@@ -42,7 +42,7 @@ use serde_json::Value;
 /// and this doesn't:
 ///
 /// ```compile_fail
-/// # use opentabletop_sdk::{Game, SeenTable};
+/// # use opengamenight_sdk::{Game, SeenTable};
 /// fn wrong<G: Game>(table: &SeenTable<G>, area: G::Area) {
 ///     table.grid(area);
 /// }

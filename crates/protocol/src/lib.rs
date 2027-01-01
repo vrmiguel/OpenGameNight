@@ -1,4 +1,4 @@
-//! The messages between an OpenTabletop server and its clients, as JSON.
+//! The messages between an OpenGameNight server and its clients, as JSON.
 //!
 //! 1. `GET /api/packs` lists the games, as [`PackInfo`]s.
 //! 2. Open a room with `POST /api/rooms` ([`NewRoom`]), or join one with
@@ -12,7 +12,7 @@
 //! [`ClientAction`]s name. TypeScript gets these types in `sdk/client/protocol.ts`,
 //! next to the SDK's own (`Location`, `Panel`, `Manifest`, ...).
 
-pub use opentabletop_engine::{Cell, ClientObject, GameRecord, GameResult, Location, Panel};
+pub use opengamenight_engine::{Cell, ClientObject, GameRecord, GameResult, Location, Panel};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};

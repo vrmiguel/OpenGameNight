@@ -15,7 +15,7 @@
 
 use std::cmp::Reverse;
 
-use opentabletop_sdk::{Name, Random};
+use opengamenight_sdk::{Name, Random};
 
 use crate::board::SIZE;
 

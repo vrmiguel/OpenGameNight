@@ -1,7 +1,7 @@
 //! A pack that does what the buttons and options say, most of it wrong, for
 //! `crates/script/tests/wasm.rs`.
 
-use opentabletop_sdk::{
+use opengamenight_sdk::{
     Action, BotCtx, Filter, Game, HandleCtx, Intent, Location, Name, NoNames, Panel, PanelPlace,
     Part, Rejection, SetupCtx, Value, ViewCtx, button, export_game, json,
 };

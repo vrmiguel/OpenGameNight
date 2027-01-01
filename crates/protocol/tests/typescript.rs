@@ -2,10 +2,10 @@
 //! the Rust types. After changing a message, write it again with
 //!
 //! ```sh
-//! UPDATE_TYPES=1 cargo test -p opentabletop-protocol --test typescript
+//! UPDATE_TYPES=1 cargo test -p opengamenight-protocol --test typescript
 //! ```
 
-use opentabletop_protocol::{
+use opengamenight_protocol::{
     ClientMessage, JoinRefused, JoinRoom, Joined, NewRoom, PackInfo, RoomInfo, ServerMessage, close,
 };
 use std::any::TypeId;
@@ -50,7 +50,7 @@ fn typescript() -> String {
 
     let mut text = String::from(
         "// Made from the Rust types in crates/protocol and crates/engine. Don't edit this by hand:\n\
-         //   UPDATE_TYPES=1 cargo test -p opentabletop-protocol --test typescript\n\n\
+         //   UPDATE_TYPES=1 cargo test -p opengamenight-protocol --test typescript\n\n\
          import type {\n  Asset,\n  Cell,\n  GameRecord,\n  GameResult,\n  Location,\n  Manifest,\n  OptionDef,\n  \
          OptionValue,\n  Panel,\n  SeatDef,\n} from \"../src/index.ts\";\n\n\
          /**\n * A pose on the table: where an object's middle is, in cm, then its rotation\n * \
@@ -91,6 +91,6 @@ fn the_sdk_has_the_same_types() {
     assert!(
         found.replace("\r\n", "\n") == expected,
         "sdk/client/protocol.ts is out of date. Write it again with:\n  \
-         UPDATE_TYPES=1 cargo test -p opentabletop-protocol --test typescript"
+         UPDATE_TYPES=1 cargo test -p opengamenight-protocol --test typescript"
     );
 }

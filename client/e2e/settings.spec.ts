@@ -107,9 +107,9 @@ test("a table kept before there were variants, or a variant that's no more, is s
     ["not at all", "Slate", "1/3"],
   ] as const) {
     await page.evaluate((variants) => {
-      localStorage.setItem("opentabletop.top", "slate");
-      if (variants === null) localStorage.removeItem("opentabletop.variants");
-      else localStorage.setItem("opentabletop.variants", variants);
+      localStorage.setItem("opengamenight.top", "slate");
+      if (variants === null) localStorage.removeItem("opengamenight.variants");
+      else localStorage.setItem("opengamenight.variants", variants);
     }, variants);
     await page.reload();
     await page.waitForFunction(() => (window.table?.probe().objects.length ?? 0) > 0);
@@ -118,7 +118,7 @@ test("a table kept before there were variants, or a variant that's no more, is s
     await expect(count, `kept: ${variants}`).toHaveText(shown);
     await page.keyboard.press("Escape");
   }
-  await page.evaluate(() => localStorage.setItem("opentabletop.top", "cork"));
+  await page.evaluate(() => localStorage.setItem("opengamenight.top", "cork"));
   await page.reload();
   await page.waitForFunction(() => (window.table?.probe().objects.length ?? 0) > 0);
   await ana!.button("Settings").click();

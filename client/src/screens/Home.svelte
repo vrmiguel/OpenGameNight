@@ -68,9 +68,9 @@
 <div class="page felt">
   {#if stage}<Backdrop under={stage} />{/if}
   <nav>
-    <a class="brand" href="/" aria-label="OpenTabletop">
+    <a class="brand" href="/" aria-label="OpenGameNight">
       <Logo size={38} />
-      <span>OpenTabletop</span>
+      <span>OpenGameNight</span>
     </a>
   </nav>
 
@@ -160,7 +160,7 @@
 
   <footer>
     <Logo size={22} />
-    <span>https://github.com/vrmiguel/OpenTabletop</span>
+    <span>https://github.com/vrmiguel/OpenGameNight</span>
   </footer>
 </div>
 

@@ -10,11 +10,11 @@ publish.workspace = true
 crate-type = ["cdylib"]
 
 [dependencies]
-opentabletop-sdk.workspace = true
+opengamenight-sdk.workspace = true
 serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]
-opentabletop-testing.workspace = true
+opengamenight-testing.workspace = true
 
 [lints]
 workspace = true

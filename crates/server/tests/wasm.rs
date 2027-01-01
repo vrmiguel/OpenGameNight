@@ -4,8 +4,8 @@
 mod common;
 
 use common::{Client, TestServer, modules, packs_folder, settings};
-use opentabletop_protocol::{Location, ServerMessage, Stage};
-use opentabletop_server::Packs;
+use opengamenight_protocol::{Location, ServerMessage, Stage};
+use opengamenight_server::Packs;
 
 const ID: &str = "org.tabletop.four-in-a-row";
 
@@ -41,7 +41,7 @@ async fn play(server: &TestServer) -> Vec<String> {
 
 #[tokio::test]
 async fn a_folder_with_a_compiled_pack_is_served_and_played_in_two_rooms_at_once() {
-    let folder = std::env::temp_dir().join(format!("opentabletop-wasm-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("opengamenight-wasm-{}", std::process::id()));
     std::fs::create_dir_all(folder.join("four-in-a-row")).unwrap();
     std::fs::write(
         folder.join("four-in-a-row.wasm"),

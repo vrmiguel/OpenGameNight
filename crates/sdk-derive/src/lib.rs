@@ -1,4 +1,4 @@
-//! `#[derive(Name)]`: see `Name` in `opentabletop-sdk`.
+//! `#[derive(Name)]`: see `Name` in `opengamenight-sdk`.
 
 use std::collections::HashSet;
 
@@ -57,23 +57,23 @@ fn expand(input: &DeriveInput) -> Result<TokenStream> {
     Ok(quote! {
         const _: () = {
             #beside
-            impl ::opentabletop_sdk::Name for #name { #body }
+            impl ::opengamenight_sdk::Name for #name { #body }
         };
 
-        impl ::opentabletop_sdk::serde::Serialize for #name {
-            fn serialize<S: ::opentabletop_sdk::serde::Serializer>(
+        impl ::opengamenight_sdk::serde::Serialize for #name {
+            fn serialize<S: ::opengamenight_sdk::serde::Serializer>(
                 &self,
                 serializer: S,
             ) -> ::core::result::Result<S::Ok, S::Error> {
-                serializer.serialize_str(::opentabletop_sdk::Name::id(*self))
+                serializer.serialize_str(::opengamenight_sdk::Name::id(*self))
             }
         }
 
-        impl<'de> ::opentabletop_sdk::serde::Deserialize<'de> for #name {
-            fn deserialize<D: ::opentabletop_sdk::serde::Deserializer<'de>>(
+        impl<'de> ::opengamenight_sdk::serde::Deserialize<'de> for #name {
+            fn deserialize<D: ::opengamenight_sdk::serde::Deserializer<'de>>(
                 deserializer: D,
             ) -> ::core::result::Result<Self, D::Error> {
-                ::opentabletop_sdk::read_name(deserializer)
+                ::opengamenight_sdk::read_name(deserializer)
             }
         }
     })
@@ -102,7 +102,7 @@ fn simple(names: &[Named]) -> TokenStream {
 /// The names in them are declared elsewhere: their texts are put together when
 /// they're first asked for.
 fn made_of_others(name: &Ident, names: &[Named]) -> (TokenStream, TokenStream) {
-    let all = |of: &Type| quote!(<#of as ::opentabletop_sdk::Name>::ALL);
+    let all = |of: &Type| quote!(<#of as ::opengamenight_sdk::Name>::ALL);
     let make = |name: &Named, parts: &[TokenStream]| {
         let variant = name.variant;
         match parts {
@@ -144,7 +144,7 @@ fn made_of_others(name: &Ident, names: &[Named]) -> (TokenStream, TokenStream) {
             true => quote!(#name::#variant => ::std::string::String::from(#text)),
             false => quote! {
                 #name::#variant(#(#parts),*) =>
-                    ::std::format!(#text, #(::opentabletop_sdk::Name::id(#parts)),*)
+                    ::std::format!(#text, #(::opengamenight_sdk::Name::id(#parts)),*)
             },
         }
     });
@@ -165,10 +165,10 @@ fn made_of_others(name: &Ident, names: &[Named]) -> (TokenStream, TokenStream) {
         }
     };
     let beside = quote! {
-        fn texts() -> &'static ::opentabletop_sdk::Texts<#name> {
-            static TEXTS: ::std::sync::LazyLock<::opentabletop_sdk::Texts<#name>> =
+        fn texts() -> &'static ::opengamenight_sdk::Texts<#name> {
+            static TEXTS: ::std::sync::LazyLock<::opengamenight_sdk::Texts<#name>> =
                 ::std::sync::LazyLock::new(|| {
-                    ::opentabletop_sdk::Texts::new(|name| match name { #(#texts),* })
+                    ::opengamenight_sdk::Texts::new(|name| match name { #(#texts),* })
                 });
             &TEXTS
         }

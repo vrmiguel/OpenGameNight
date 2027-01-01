@@ -2,8 +2,8 @@
 
 use std::time::Instant;
 
-use opentabletop_engine::{Action, Cell, Filter, Location, Room, RoomConfig, Rules, Verdict};
-use opentabletop_script::{Limits, Pack};
+use opengamenight_engine::{Action, Cell, Filter, Location, Room, RoomConfig, Rules, Verdict};
+use opengamenight_script::{Limits, Pack};
 
 const PACKS: [(&str, &str); 13] = [
     ("arcana", include_str!("packs/arcana.js")),

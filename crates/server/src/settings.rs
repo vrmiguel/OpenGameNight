@@ -1,5 +1,5 @@
 use axum::http::HeaderName;
-use opentabletop_script::Limits;
+use opengamenight_script::Limits;
 use std::path::PathBuf;
 use std::time::Duration;
 

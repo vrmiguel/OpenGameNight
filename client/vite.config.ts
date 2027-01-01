@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { defineConfig, type Plugin } from "vite";
 
-const server = process.env.OPENTABLETOP_SERVER ?? "http://127.0.0.1:8080";
+const server = process.env.OPENGAMENIGHT_SERVER ?? "http://127.0.0.1:8080";
 
 /** Puts a compressed copy next to every file worth compressing. The server sends those. */
 function compressed(): Plugin {
@@ -29,7 +29,7 @@ export default defineConfig({
   build: { target: "es2022", chunkSizeWarningLimit: 900 },
   server: {
     // Browser tests read the console themselves.
-    forwardConsole: !process.env.OPENTABLETOP_E2E,
+    forwardConsole: !process.env.OPENGAMENIGHT_E2E,
     proxy: {
       "/api": { target: server },
       "/ws": { target: server, ws: true },

@@ -5,7 +5,7 @@ use crate::room::ToRoom;
 use axum::extract::ws::{CloseFrame, Message, Utf8Bytes, WebSocket};
 use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt, StreamExt};
-use opentabletop_protocol::{ClientMessage, Refusal, ServerMessage, close};
+use opengamenight_protocol::{ClientMessage, Refusal, ServerMessage, close};
 use std::pin::pin;
 use std::sync::Arc;
 use std::time::{Duration, Instant};

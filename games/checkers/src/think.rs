@@ -8,7 +8,7 @@
 use std::cmp::Reverse;
 use std::sync::LazyLock;
 
-use opentabletop_sdk::{Name, Random};
+use opengamenight_sdk::{Name, Random};
 
 pub const SIZE: usize = 8;
 

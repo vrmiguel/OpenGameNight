@@ -4,13 +4,13 @@
 mod common;
 
 use common::{TestServer, settings};
-use opentabletop_protocol::JoinError;
-use opentabletop_server::Settings;
+use opengamenight_protocol::JoinError;
+use opengamenight_server::Settings;
 use std::path::PathBuf;
 
 /// A small built website, as `npm run build` leaves it, in a folder of its own.
 fn website(name: &str) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!("opentabletop-{name}-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("opengamenight-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(folder.join("assets")).unwrap();
     std::fs::write(

@@ -3,12 +3,12 @@ use crate::connection::Connection;
 use crate::names::{new_token, random, random_seed, tidy_nickname};
 use crate::packs::PackSource;
 use crate::physics::{self, Poses};
-use opentabletop_engine::ui::buttons_in;
-use opentabletop_engine::{
+use opengamenight_engine::ui::buttons_in;
+use opengamenight_engine::{
     Action, Filter, Location, ObjectId, Room, RoomConfig, Rules, Seed, Verdict, manifest::SeatDef,
 };
-use opentabletop_physics::{FRAME_MS, Pose};
-use opentabletop_protocol::{
+use opengamenight_physics::{FRAME_MS, Pose};
+use opengamenight_protocol::{
     ClientAction, ClientMessage, JoinError, Joined, LogChange, Member, MemberId, ObjectsChange,
     Refusal, Rolling, RoomInfo, ServerMessage, Stage, Token, Update, close,
 };
@@ -961,7 +961,7 @@ impl RoomTask {
 
     fn verdict(
         &mut self,
-        verdict: Result<Verdict, opentabletop_engine::Error>,
+        verdict: Result<Verdict, opengamenight_engine::Error>,
     ) -> Result<(), Refusal> {
         let answer = match verdict {
             Ok(Verdict::Accepted) => {
@@ -985,7 +985,7 @@ impl RoomTask {
         member: MemberId,
         game: u32,
         object: &str,
-    ) -> Result<Vec<opentabletop_protocol::Location>, Refusal> {
+    ) -> Result<Vec<opengamenight_protocol::Location>, Refusal> {
         let (seat, current) = self.player(member, game)?;
         let id = current
             .room

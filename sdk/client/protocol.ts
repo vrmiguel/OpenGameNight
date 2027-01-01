@@ -1,5 +1,5 @@
 // Made from the Rust types in crates/protocol and crates/engine. Don't edit this by hand:
-//   UPDATE_TYPES=1 cargo test -p opentabletop-protocol --test typescript
+//   UPDATE_TYPES=1 cargo test -p opengamenight-protocol --test typescript
 
 import type {
   Asset,

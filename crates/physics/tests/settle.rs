@@ -1,6 +1,6 @@
 //! Things put down loose: on the cloth, on each other, on boards.
 
-use opentabletop_physics::{Drop, Placed, Pose, Shape, settle};
+use opengamenight_physics::{Drop, Placed, Pose, Shape, settle};
 
 const CARD: Shape = Shape::Block([6.3, 0.06, 8.8]);
 const TOKEN: Shape = Shape::Cylinder {

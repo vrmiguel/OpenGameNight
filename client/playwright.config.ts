@@ -38,7 +38,7 @@ export default defineConfig({
     {
       // Every test opens rooms from the one address, many a minute.
       command: [
-        `cargo run -p opentabletop-server -- --listen 127.0.0.1:${SERVER} --packs crates/script/tests/packs`,
+        `cargo run -p opengamenight-server -- --listen 127.0.0.1:${SERVER} --packs crates/script/tests/packs`,
         "--rooms-per-minute-per-address 10000 --joins-per-minute-per-address 10000 --connections-per-address 10000",
       ].join(" "),
       cwd: "..",
@@ -50,7 +50,7 @@ export default defineConfig({
     },
     {
       command: `npx vite --host 127.0.0.1 --port ${CLIENT} --strictPort --bypass-lock`,
-      env: { OPENTABLETOP_SERVER: `http://127.0.0.1:${SERVER}`, OPENTABLETOP_E2E: "1" },
+      env: { OPENGAMENIGHT_SERVER: `http://127.0.0.1:${SERVER}`, OPENGAMENIGHT_E2E: "1" },
       url: `http://127.0.0.1:${CLIENT}`,
       timeout: 60_000,
       reuseExistingServer: !process.env.CI,

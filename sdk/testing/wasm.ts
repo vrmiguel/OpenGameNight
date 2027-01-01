@@ -80,7 +80,7 @@ export function wasmGame(bytes: Uint8Array<ArrayBuffer>): Game<Manifest, JsonObj
     return [at, written.length];
   };
 
-  const opentabletop = {
+  const opengamenight = {
     call(op: number, opLength: number, args: number, argsLength: number): bigint {
       let failed = 0n;
       let said: string;
@@ -102,7 +102,7 @@ export function wasmGame(bytes: Uint8Array<ArrayBuffer>): Game<Manifest, JsonObj
 
   /** Asks the pack something, starting it if it isn't running. */
   function ask(question: (pack: Exports) => bigint): string {
-    pack ??= new Instance(module, { opentabletop }).exports as Exports;
+    pack ??= new Instance(module, { opengamenight }).exports as Exports;
     try {
       return packed(question(pack));
     } catch (e) {

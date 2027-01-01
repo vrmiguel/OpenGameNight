@@ -39,7 +39,7 @@
 //! - packs without rules.
 //!
 //! ```
-//! use opentabletop_sdk::{
+//! use opengamenight_sdk::{
 //!     Game, Location, Name, NoNames, Part, SetupCtx, SpawnOptions, Value, json,
 //! };
 //!
@@ -113,7 +113,7 @@ mod types;
 mod ui;
 
 // The derive's code names the SDK from outside, here too.
-extern crate self as opentabletop_sdk;
+extern crate self as opengamenight_sdk;
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -122,8 +122,8 @@ pub use context::{
     BotCtx, Grid, HandleCtx, Info, Match, Random, SeenTable, SetupCtx, Table, ViewCtx,
 };
 pub use names::{Name, NoNames, Part};
-pub use opentabletop_engine::{Cell, Face, Next, ObjectId};
-pub use opentabletop_sdk_derive::Name;
+pub use opengamenight_engine::{Cell, Face, Next, ObjectId};
+pub use opengamenight_sdk_derive::Name;
 pub use serde_json::{Value, json};
 pub use types::{Action, Filter, GameRecord, GameResult, Intent, Location, Object, SpawnOptions};
 pub use ui::{
@@ -140,7 +140,7 @@ pub use serde;
 /// (toward row - 1) and so on. Some may be off the grid; check [`Grid::usable`].
 ///
 /// ```
-/// # use opentabletop_sdk::{Cell, hex_neighbours};
+/// # use opengamenight_sdk::{Cell, hex_neighbours};
 /// // Odd rows sit half a cell toward higher columns.
 /// assert_eq!(hex_neighbours(Cell::new(3, 2))[1], Cell::new(3, 1));
 /// assert_eq!(hex_neighbours(Cell::new(3, 1))[1], Cell::new(4, 0));

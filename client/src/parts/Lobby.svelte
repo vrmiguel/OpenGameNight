@@ -26,7 +26,7 @@
     const link = location.href;
     if (navigator.share && matchMedia("(pointer: coarse)").matches) {
       try {
-        await navigator.share({ title: "OpenTabletop", text: "Come and play with me", url: link });
+        await navigator.share({ title: "OpenGameNight", text: "Come and play with me", url: link });
       } catch {
         // They closed the menu.
       }

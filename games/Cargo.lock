@@ -33,8 +33,8 @@ checksum = "3bc62ac97cc33321f50863d514c3bc38a453947a8f9e781137e47c7401020aed"
 name = "arcana"
 version = "0.1.0"
 dependencies = [
- "opentabletop-sdk",
- "opentabletop-testing",
+ "opengamenight-sdk",
+ "opengamenight-testing",
  "serde",
 ]
 
@@ -82,8 +82,8 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 name = "checkers"
 version = "0.1.0"
 dependencies = [
- "opentabletop-sdk",
- "opentabletop-testing",
+ "opengamenight-sdk",
+ "opengamenight-testing",
  "serde",
 ]
 
@@ -345,8 +345,8 @@ checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 name = "four-in-a-row"
 version = "0.1.0"
 dependencies = [
- "opentabletop-sdk",
- "opentabletop-testing",
+ "opengamenight-sdk",
+ "opengamenight-testing",
  "serde",
 ]
 
@@ -354,8 +354,8 @@ dependencies = [
 name = "four-walls"
 version = "0.1.0"
 dependencies = [
- "opentabletop-sdk",
- "opentabletop-testing",
+ "opengamenight-sdk",
+ "opengamenight-testing",
  "serde",
 ]
 
@@ -474,8 +474,8 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 name = "hex"
 version = "0.1.0"
 dependencies = [
- "opentabletop-sdk",
- "opentabletop-testing",
+ "opengamenight-sdk",
+ "opengamenight-testing",
  "serde",
 ]
 
@@ -510,8 +510,8 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 name = "last-twig"
 version = "0.1.0"
 dependencies = [
- "opentabletop-sdk",
- "opentabletop-testing",
+ "opengamenight-sdk",
+ "opengamenight-testing",
  "serde",
 ]
 
@@ -585,7 +585,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
-name = "opentabletop-engine"
+name = "opengamenight-engine"
 version = "0.1.0"
 dependencies = [
  "indexmap",
@@ -596,10 +596,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "opentabletop-script"
+name = "opengamenight-script"
 version = "0.1.0"
 dependencies = [
- "opentabletop-engine",
+ "opengamenight-engine",
  "rquickjs",
  "serde",
  "serde_json",
@@ -608,17 +608,17 @@ dependencies = [
 ]
 
 [[package]]
-name = "opentabletop-sdk"
+name = "opengamenight-sdk"
 version = "0.1.0"
 dependencies = [
- "opentabletop-engine",
- "opentabletop-sdk-derive",
+ "opengamenight-engine",
+ "opengamenight-sdk-derive",
  "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "opentabletop-sdk-derive"
+name = "opengamenight-sdk-derive"
 version = "0.1.0"
 dependencies = [
  "proc-macro2",
@@ -627,11 +627,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "opentabletop-testing"
+name = "opengamenight-testing"
 version = "0.1.0"
 dependencies = [
- "opentabletop-engine",
- "opentabletop-script",
+ "opengamenight-engine",
+ "opengamenight-script",
  "serde_json",
 ]
 

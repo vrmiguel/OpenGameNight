@@ -3,7 +3,7 @@
 
 use std::sync::LazyLock;
 
-use opentabletop_testing::{
+use opengamenight_testing::{
     Action, Cell, Filter, Harness, Location, ObjectId, Program, RoomConfig, Seed, json, random,
     this_pack,
 };

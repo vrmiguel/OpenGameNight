@@ -21,8 +21,8 @@ license = "AGPL-3.0-only"
 publish = false
 
 [workspace.dependencies]
-opentabletop-sdk = { path = "../crates/sdk" }
-opentabletop-testing = { path = "../crates/testing" }
+opengamenight-sdk = { path = "../crates/sdk" }
+opengamenight-testing = { path = "../crates/testing" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

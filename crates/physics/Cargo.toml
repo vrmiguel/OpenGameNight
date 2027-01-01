@@ -1,6 +1,6 @@
 [package]
-name = "opentabletop-physics"
-description = "Dice thrown on an OpenTabletop table, simulated with Rapier"
+name = "opengamenight-physics"
+description = "Dice thrown on an OpenGameNight table, simulated with Rapier"
 edition.workspace = true
 version.workspace = true
 license.workspace = true

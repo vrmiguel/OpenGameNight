@@ -1,6 +1,6 @@
 use std::sync::LazyLock;
 
-use opentabletop_testing::{
+use opengamenight_testing::{
     Action, Filter, Harness, Location, ObjectView, Program, RoomConfig, Seed, Value, json, random,
     this_pack,
 };

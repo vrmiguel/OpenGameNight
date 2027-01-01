@@ -3,8 +3,8 @@
 
 use std::sync::Arc;
 
-use opentabletop_engine::manifest::{GridShape, HandVisibility, TakeBy, Zone};
-use opentabletop_engine::{
+use opengamenight_engine::manifest::{GridShape, HandVisibility, TakeBy, Zone};
+use opengamenight_engine::{
     Action, Cell, Filter, Location, Manifest, Room, RoomConfig, SpawnOptions, Verdict,
 };
 

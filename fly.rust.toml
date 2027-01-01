@@ -3,7 +3,7 @@
 #   fly deploy --ha=false -c fly.rust.toml --ignorefile Dockerfile.rust.dockerignore
 # A deploy ends every game being played.
 
-app = "opentabletop-rust"
+app = "opengamenight-rust"
 primary_region = "gru"
 kill_signal = "SIGTERM"
 kill_timeout = "10s"

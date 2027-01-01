@@ -17,16 +17,16 @@
 use std::path::Path;
 use std::process::Command;
 
-pub use opentabletop_engine::ui::{Panel, PanelPlace};
-pub use opentabletop_engine::{
+pub use opengamenight_engine::ui::{Panel, PanelPlace};
+pub use opengamenight_engine::{
     Action, Cell, Filter, Location, ObjectId, ObjectView, Rng, Room, RoomConfig, Seed, SpawnOptions,
 };
-pub use opentabletop_script::Program;
+pub use opengamenight_script::Program;
 pub use serde_json::{Value, json};
 
-use opentabletop_engine::rng::Stream;
-use opentabletop_engine::{Rules, ui};
-use opentabletop_script::Limits;
+use opengamenight_engine::rng::Stream;
+use opengamenight_engine::{Rules, ui};
+use opengamenight_script::Limits;
 
 /// Compiles the pack whose test this is in. It takes a while: once is enough for
 /// all the tests in a file.

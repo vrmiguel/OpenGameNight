@@ -4,8 +4,8 @@
 
 use std::collections::BTreeMap;
 
-use opentabletop_engine as engine;
-use opentabletop_engine::{Cell, Face, Next, ObjectId};
+use opengamenight_engine as engine;
+use opengamenight_engine::{Cell, Face, Next, ObjectId};
 use serde::{Deserialize, Serialize};
 
 use crate::Game;

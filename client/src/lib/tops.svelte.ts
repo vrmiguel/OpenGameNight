@@ -1,9 +1,9 @@
 // What this browser's player has their table covered with, kept for next time.
 // It's theirs alone: everyone else at the table sees their own.
 
-const KEY = "opentabletop.top";
+const KEY = "opengamenight.top";
 /** Which variant of each top was last chosen, by the top. */
-const VARIANTS_KEY = "opentabletop.variants";
+const VARIANTS_KEY = "opengamenight.variants";
 
 /**
  * What a table can be covered with, by what players call it, and the ways each can look.

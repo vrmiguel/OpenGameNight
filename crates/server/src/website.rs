@@ -75,7 +75,7 @@ impl Website {
         let path = self.file_for(path);
         let Some(file) = self.files.get(path) else {
             if self.is_empty() && path == "index.html" {
-                let text = "The OpenTabletop server is running, but it has no website. Build it \
+                let text = "The OpenGameNight server is running, but it has no website. Build it \
                      with `npm install` and `npm run build` in the `client` folder, then start \
                      the server again with `--website client/dist`.\n";
                 return (StatusCode::NOT_FOUND, text).into_response();

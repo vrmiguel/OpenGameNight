@@ -1,6 +1,6 @@
 [package]
-name = "opentabletop-sdk-derive"
-description = "`#[derive(Name)]` for opentabletop-sdk, which has it as its own"
+name = "opengamenight-sdk-derive"
+description = "`#[derive(Name)]` for opengamenight-sdk, which has it as its own"
 edition.workspace = true
 version.workspace = true
 license.workspace = true

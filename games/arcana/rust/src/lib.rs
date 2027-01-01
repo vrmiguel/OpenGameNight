@@ -4,7 +4,7 @@
 mod cards;
 mod think;
 
-use opentabletop_sdk::{
+use opengamenight_sdk::{
     Action, BotCtx, Game, GameResult, HandleCtx, Intent, Location, Name, NoNames, Object, ObjectId,
     Panel, PanelPlace, Part, Rejection, SetupCtx, SpawnOptions, TableCell, Tone, UiNode, Value,
     ViewCtx, button, export_game, json, primary_button, row, text_in,
@@ -121,7 +121,7 @@ struct State {
     announced: Vec<Seat>,
 }
 
-type SeenTable = opentabletop_sdk::SeenTable<Arcana>;
+type SeenTable = opengamenight_sdk::SeenTable<Arcana>;
 type Ctx = HandleCtx<Arcana>;
 
 // ---------------------------------------------------------------- the table

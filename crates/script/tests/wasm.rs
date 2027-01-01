@@ -9,11 +9,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
-use opentabletop_engine::{
+use opengamenight_engine::{
     Action, Error, Filter, Location, ObjectId, Rng, Room, RoomConfig, Rules, Seed, Table, Verdict,
     rng::Stream, ui::buttons_in,
 };
-use opentabletop_script::{Limits, LoadError, Program};
+use opengamenight_script::{Limits, LoadError, Program};
 use serde_json::{Map, Value, json};
 
 fn limits() -> Limits {
@@ -205,9 +205,9 @@ fn hostile(more: &str, run: &str) -> String {
     let ok = r#"{"ok":{}}"#;
     format!(
         r#"(module
-          (import "opentabletop" "call" (func $call (param i32 i32 i32 i32) (result i64)))
-          (import "opentabletop" "take" (func $take (param i32)))
-          (import "opentabletop" "fault" (func $fault (param i32 i32)))
+          (import "opengamenight" "call" (func $call (param i32 i32 i32 i32) (result i64)))
+          (import "opengamenight" "take" (func $take (param i32)))
+          (import "opengamenight" "fault" (func $fault (param i32 i32)))
           (memory (export "memory") 2)
           (data (i32.const 0) "{init}")
           (data (i32.const 4096) "{ok}")
@@ -256,7 +256,7 @@ fn a_module_can_import_the_host_function_and_nothing_else() {
         ("wasi_snapshot_preview1", "path_open"),
         ("wasi_snapshot_preview1", "sock_send"),
         ("env", "getenv"),
-        ("opentabletop", "exec"),
+        ("opengamenight", "exec"),
     ] {
         let import = format!(r#"(module (import "{module}" "{name}" (func)))"#);
         let message = load_fails(&import);
@@ -716,7 +716,7 @@ fn four_walls_is_the_same_game_when_medium() {
 /// Hundreds of games, with every mix of level, players and options: too long for
 /// every run. A difference is reported with the game's seed and turn.
 ///
-///   cargo test --release -p opentabletop-script --test wasm -- --ignored --nocapture
+///   cargo test --release -p opengamenight-script --test wasm -- --ignored --nocapture
 ///
 /// `GAMES` is how many to play with each mix (12 unless it's set), and `SEED` is the
 /// first one's seed (0): other seeds are other games. `GAME` plays only that one.

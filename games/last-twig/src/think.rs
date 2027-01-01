@@ -2,7 +2,7 @@
 //!
 //! Only numbers in and out, so it can be tried without a table.
 
-use opentabletop_sdk::{Name, Random};
+use opengamenight_sdk::{Name, Random};
 
 /// The numbers go from 0 to 12.
 pub const NUMBERS: usize = 13;

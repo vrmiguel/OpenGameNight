@@ -196,7 +196,7 @@ async function look(machine: string, folder: string, n: number) {
   ]);
   const ticks = (await readFile(file, "utf8")).split("\n")[0]!.split(/\s+/).slice(1, 9).map(Number);
   const [user = 0, nice = 0, system = 0, idle = 0, io = 0, irq = 0, soft = 0, steal = 0] = ticks;
-  const server = JSON.parse(ps.stdout).find((p: { command: string }) => p.command.includes("opentabletop-server"));
+  const server = JSON.parse(ps.stdout).find((p: { command: string }) => p.command.includes("opengamenight-server"));
   const used = user + nice + system + irq + soft;
   return { used, steal, all: used + steal + idle + io, memory: server.rss / 2 ** 20 };
 }

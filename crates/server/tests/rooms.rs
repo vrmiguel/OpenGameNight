@@ -4,12 +4,12 @@
 mod common;
 
 use common::{Client, PATIENCE, TestServer, settings};
-use opentabletop_physics::d6_face;
-use opentabletop_protocol::{
+use opengamenight_physics::d6_face;
+use opengamenight_protocol::{
     ClientAction, ClientMessage, JoinError, Location, Refusal, ServerMessage, Stage, close,
 };
-use opentabletop_script::Program;
-use opentabletop_server::{ASSETS_PATH, Packs, PacksError, Settings};
+use opengamenight_script::Program;
+use opengamenight_server::{ASSETS_PATH, Packs, PacksError, Settings};
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -57,7 +57,7 @@ async fn the_server_lists_its_packs() {
 #[tokio::test]
 async fn joining_is_refused_with_a_reason() {
     let server = TestServer::start().await;
-    let refused = |r: Result<_, opentabletop_protocol::JoinRefused>| r.unwrap_err().error;
+    let refused = |r: Result<_, opengamenight_protocol::JoinRefused>| r.unwrap_err().error;
     assert_eq!(
         refused(server.open("org.tabletop.nope", "Ana").await),
         JoinError::NoSuchPack
@@ -871,7 +871,7 @@ fn with_asset(path: &str) -> String {
 
 #[test]
 fn packs_keep_to_their_own_folders_and_files() {
-    let folder = std::env::temp_dir().join(format!("opentabletop-assets-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("opengamenight-assets-{}", std::process::id()));
     std::fs::create_dir_all(folder.join("art")).unwrap();
     std::fs::write(folder.join("art/token.svg"), "<svg/>").unwrap();
     let load = |path: &str| {

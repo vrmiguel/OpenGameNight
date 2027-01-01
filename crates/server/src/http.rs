@@ -7,7 +7,7 @@ use axum::http::request::Parts;
 use axum::http::{HeaderMap, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use opentabletop_protocol::{JoinError, JoinRefused, JoinRoom, Joined, NewRoom, PackInfo};
+use opengamenight_protocol::{JoinError, JoinRefused, JoinRoom, Joined, NewRoom, PackInfo};
 use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::sync::Arc;

@@ -4,8 +4,8 @@
 
 use std::time::{Duration, Instant};
 
-use opentabletop_engine::{Action, Error, Room, RoomConfig, Rules, Verdict};
-use opentabletop_script::{Limits, LoadError, Pack};
+use opengamenight_engine::{Action, Error, Room, RoomConfig, Rules, Verdict};
+use opengamenight_script::{Limits, LoadError, Pack};
 
 const MANIFEST: &str = r##"{
   "id": "org.tabletop.limits", "name": "Limits", "version": "0.0.0", "sdk": 0,

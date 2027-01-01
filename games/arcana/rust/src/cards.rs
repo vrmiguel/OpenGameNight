@@ -1,6 +1,6 @@
 //! The deck: four suits of thirteen ranks, and two wild Major Arcana.
 
-use opentabletop_sdk::{Name, Part, Value, json};
+use opengamenight_sdk::{Name, Part, Value, json};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Name)]
 pub enum Suit {

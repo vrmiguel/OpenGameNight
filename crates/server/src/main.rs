@@ -1,11 +1,11 @@
 use axum::http::HeaderName;
 use clap::Parser;
-use opentabletop_server::{Packs, Settings, serve, stop_signal};
+use opengamenight_server::{Packs, Settings, serve, stop_signal};
 use std::path::PathBuf;
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 
-/// Serves OpenTabletop rooms, and the website if it's built. Limits left out
+/// Serves OpenGameNight rooms, and the website if it's built. Limits left out
 /// keep their defaults, which suit a small public server.
 #[derive(Parser)]
 struct Args {

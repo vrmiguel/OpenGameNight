@@ -1,4 +1,4 @@
-//! The OpenTabletop engine: a table of objects in zones, a pack's rules hooks
+//! The OpenGameNight engine: a table of objects in zones, a pack's rules hooks
 //! run as transactions, and the engine's own rules around them (what can be
 //! picked up, who sees which faces, take-backs, dice in flight, timers, matches).
 //!

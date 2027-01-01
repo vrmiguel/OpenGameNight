@@ -1,5 +1,5 @@
 [package]
-name = "opentabletop-server"
+name = "opengamenight-server"
 description = "Rooms, seats and WebSockets around the engine"
 edition.workspace = true
 version.workspace = true
@@ -7,10 +7,10 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-opentabletop-engine = { path = "../engine" }
-opentabletop-physics = { path = "../physics" }
-opentabletop-protocol = { path = "../protocol" }
-opentabletop-script = { path = "../script" }
+opengamenight-engine = { path = "../engine" }
+opengamenight-physics = { path = "../physics" }
+opengamenight-protocol = { path = "../protocol" }
+opengamenight-script = { path = "../script" }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio", "ws"] }
 clap = { version = "4", features = ["derive"] }
 fastrand = "2"

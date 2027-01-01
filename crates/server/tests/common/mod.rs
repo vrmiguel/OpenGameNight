@@ -6,12 +6,12 @@
 pub mod modules;
 
 use futures_util::{SinkExt, StreamExt};
-use opentabletop_protocol::{
+use opengamenight_protocol::{
     ClientAction, ClientMessage, ClientObject, JoinRefused, JoinRoom, Joined, Location, Member,
     NewRoom, Panel, Refusal, ServerMessage, Stage, Update,
 };
-use opentabletop_script::Program;
-use opentabletop_server::{Packs, PerAddress, Settings, serve};
+use opengamenight_script::Program;
+use opengamenight_server::{Packs, PerAddress, Settings, serve};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::PathBuf;

@@ -3,7 +3,7 @@
 
 import type { Joined } from "./protocol";
 
-const KEY = "opentabletop.rooms";
+const KEY = "opengamenight.rooms";
 
 function all(): Record<string, Joined> {
   try {
@@ -27,7 +27,7 @@ export function forgetSeat(code: string) {
   localStorage.setItem(KEY, JSON.stringify(rooms));
 }
 
-const NAME = "opentabletop.nickname";
+const NAME = "opengamenight.nickname";
 export const lastNickname = () => localStorage.getItem(NAME) ?? "";
 export const keepNickname = (name: string) => localStorage.setItem(NAME, name);
 

@@ -13,7 +13,7 @@ use crate::{Game, context};
 const FAILED: u64 = 1 << 32;
 
 #[cfg(target_arch = "wasm32")]
-#[link(wasm_import_module = "opentabletop")]
+#[link(wasm_import_module = "opengamenight")]
 unsafe extern "C" {
     fn call(op: *const u8, op_length: usize, args: *const u8, args_length: usize) -> u64;
     fn take(to: *mut u8);

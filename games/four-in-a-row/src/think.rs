@@ -7,7 +7,7 @@
 use std::cmp::Ordering;
 use std::sync::LazyLock;
 
-use opentabletop_sdk::{Name, Random};
+use opengamenight_sdk::{Name, Random};
 
 pub const COLS: usize = 7;
 pub const ROWS: usize = 6;

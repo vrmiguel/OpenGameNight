@@ -1,6 +1,6 @@
-//! The OpenTabletop server: rooms, seats and WebSockets around the engine. The
-//! messages are in `opentabletop-protocol`, the games are packs run by
-//! `opentabletop-script`.
+//! The OpenGameNight server: rooms, seats and WebSockets around the engine. The
+//! messages are in `opengamenight-protocol`, the games are packs run by
+//! `opengamenight-script`.
 
 /// A single WebSocket: checks what a client sends, and writes what it should get.
 mod connection;
@@ -27,7 +27,7 @@ pub use settings::{PerAddress, Settings};
 
 use limits::Limits;
 use names::new_code;
-use opentabletop_protocol::{JoinError, Joined, RoomInfo};
+use opengamenight_protocol::{JoinError, Joined, RoomInfo};
 use room::{RoomTask, ToRoom};
 use std::collections::HashMap;
 use std::net::SocketAddr;

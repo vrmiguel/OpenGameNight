@@ -1,7 +1,7 @@
 //! How the computer chooses a card: the same way as `../../think.ts`, deal for
 //! deal, so that both make the same choice. See there for how it works.
 
-use opentabletop_sdk::{Name, Random};
+use opengamenight_sdk::{Name, Random};
 
 use crate::cards::{Card, Rank, Suit};
 

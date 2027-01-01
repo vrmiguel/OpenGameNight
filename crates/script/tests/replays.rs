@@ -11,10 +11,10 @@ use std::fmt::Debug;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use opentabletop_engine::{
+use opengamenight_engine::{
     Action, GameResult, Location, ObjectId, Panel, Room, RoomConfig, Rules, Seed, Verdict,
 };
-use opentabletop_script::{Limits, Program};
+use opengamenight_script::{Limits, Program};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 

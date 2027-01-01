@@ -1,8 +1,8 @@
 //! What changed among the objects makes the new ones out of the old, whatever
 //! the change.
 
-use opentabletop_engine::Cell;
-use opentabletop_protocol::{ClientObject, Location, ObjectsChange};
+use opengamenight_engine::Cell;
+use opengamenight_protocol::{ClientObject, Location, ObjectsChange};
 
 fn object(id: &str, col: i32) -> ClientObject {
     ClientObject {

@@ -1,7 +1,7 @@
 //! Throws as the packs make them: Five Dice's big tray, backgammon's small one
 //! on its board.
 
-use opentabletop_physics::{
+use opengamenight_physics::{
     Die, FRAME_MS, Flight, Placed, Pose, Shape, Throw, Tray, d6_face, throw,
 };
 

@@ -17,7 +17,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use opentabletop_engine::{
+use opengamenight_engine::{
     Action, HandleCtx, HookError, Intent, Location, Manifest, ManifestError, ObjectId, Panel, Rng,
     Rules, SetupCtx, ViewCtx,
 };

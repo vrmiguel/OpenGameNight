@@ -1,6 +1,6 @@
 //! How throws go in each game's tray, for tuning:
-//! `cargo run -p opentabletop-physics --example stats`.
-use opentabletop_physics::{Die, Throw, Tray, throw};
+//! `cargo run -p opengamenight-physics --example stats`.
+use opengamenight_physics::{Die, Throw, Tray, throw};
 
 fn main() {
     // Trays as their game has them; dice come in along each one's own z.

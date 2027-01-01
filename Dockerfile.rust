@@ -2,23 +2,23 @@
 # an experiment, deployed as an app of its own by `fly.rust.toml`.
 
 FROM node:24-slim AS website
-WORKDIR /opentabletop/client
+WORKDIR /opengamenight/client
 COPY client/package.json client/package-lock.json ./
 RUN npm ci
 # The client takes its message types and the SDK's from `sdk`.
-COPY sdk /opentabletop/sdk
+COPY sdk /opengamenight/sdk
 COPY client ./
 RUN npm run build
 
 FROM rust:1-slim-trixie AS server
-WORKDIR /opentabletop
+WORKDIR /opengamenight
 COPY Cargo.toml Cargo.lock ./
 COPY crates crates
-RUN cargo build --release --locked -p opentabletop-server
+RUN cargo build --release --locked -p opengamenight-server
 
 FROM rust:1-slim-trixie AS games
 RUN rustup target add wasm32-unknown-unknown
-WORKDIR /opentabletop
+WORKDIR /opengamenight
 COPY Cargo.toml Cargo.lock ./
 COPY crates crates
 COPY games games
@@ -34,9 +34,9 @@ RUN cp -R crates/script/tests/packs packs \
 
 # No shell in there, and nothing runs as root.
 FROM gcr.io/distroless/cc-debian13:nonroot
-WORKDIR /opentabletop
-COPY --from=server /opentabletop/target/release/opentabletop-server ./
-COPY --from=website /opentabletop/client/dist website
-COPY --from=games /opentabletop/packs packs
+WORKDIR /opengamenight
+COPY --from=server /opengamenight/target/release/opengamenight-server ./
+COPY --from=website /opengamenight/client/dist website
+COPY --from=games /opengamenight/packs packs
 EXPOSE 8080
-ENTRYPOINT ["./opentabletop-server", "--listen", "0.0.0.0:8080", "--packs", "packs", "--website", "website"]
+ENTRYPOINT ["./opengamenight-server", "--listen", "0.0.0.0:8080", "--packs", "packs", "--website", "website"]

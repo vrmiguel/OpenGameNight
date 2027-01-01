@@ -3,10 +3,10 @@
 
 use std::collections::HashMap;
 
-use opentabletop_engine::manifest::{Appearance, Zone};
-use opentabletop_engine::table::{Filter, Throw};
-use opentabletop_engine::{Location, ObjectId, Room};
-use opentabletop_physics::{self as physics, Die, Drop, Flight, Placed, Pose, Shape, Tray};
+use opengamenight_engine::manifest::{Appearance, Zone};
+use opengamenight_engine::table::{Filter, Throw};
+use opengamenight_engine::{Location, ObjectId, Room};
+use opengamenight_physics::{self as physics, Die, Drop, Flight, Placed, Pose, Shape, Tray};
 
 /// Where objects came to rest, and where they were then: a pose holds while
 /// the object stays there.

@@ -1,4 +1,4 @@
-use opentabletop_protocol::Token;
+use opengamenight_protocol::Token;
 
 /// Random bytes from the OS. Panics if it has none, since nothing here would be safe then. Only the
 /// request or room that asked for them fails

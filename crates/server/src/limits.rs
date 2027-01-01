@@ -1,6 +1,6 @@
 use crate::settings::{PerAddress, Settings};
 use axum::http::{HeaderMap, HeaderName};
-use opentabletop_protocol::JoinError;
+use opengamenight_protocol::JoinError;
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};

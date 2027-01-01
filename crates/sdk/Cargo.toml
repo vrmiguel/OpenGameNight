@@ -1,5 +1,5 @@
 [package]
-name = "opentabletop-sdk"
+name = "opengamenight-sdk"
 description = "For writing a pack's rules in Rust, compiled to WebAssembly (an experiment)"
 edition.workspace = true
 version.workspace = true
@@ -7,8 +7,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-opentabletop-engine = { path = "../engine" }
-opentabletop-sdk-derive = { path = "../sdk-derive" }
+opengamenight-engine = { path = "../engine" }
+opengamenight-sdk-derive = { path = "../sdk-derive" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 

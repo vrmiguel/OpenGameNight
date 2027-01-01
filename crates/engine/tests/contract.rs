@@ -4,8 +4,8 @@
 
 use std::sync::Arc;
 
-use opentabletop_engine::ui::{FieldChoice, PanelPlace, UiNode, button};
-use opentabletop_engine::{
+use opengamenight_engine::ui::{FieldChoice, PanelPlace, UiNode, button};
+use opengamenight_engine::{
     Action, Cell, Error, Filter, GameResult, HandleCtx, HookError, Intent, Location, Manifest,
     Next, ObjectId, Panel, Room, RoomConfig, Rules, SetupCtx, SpawnOptions, Verdict, ViewCtx,
     Viewer,
@@ -63,7 +63,7 @@ struct State {
 
 struct Probe;
 
-fn token_of(table: &opentabletop_engine::TableView<'_>) -> ObjectId {
+fn token_of(table: &opengamenight_engine::TableView<'_>) -> ObjectId {
     table.objects(&Filter::proto("token"))[0].id
 }
 

@@ -38,7 +38,7 @@ mod think;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, VecDeque};
 
-use opentabletop_sdk::{
+use opengamenight_sdk::{
     Action, BotCtx, ButtonIcon, ButtonOptions, Cell, Filter, Game, GameResult, HandleCtx, Intent,
     Location, Name, NoNames, Object, ObjectId, Panel, PanelPlace, Part, Rejection, SetupCtx,
     SpawnOptions, TableCell, Tone, UiNode, Value, ViewCtx, button, button_with, export_game, json,
@@ -272,7 +272,7 @@ impl State {
 }
 
 type Ctx = HandleCtx<FourWalls>;
-type SeenTable = opentabletop_sdk::SeenTable<FourWalls>;
+type SeenTable = opengamenight_sdk::SeenTable<FourWalls>;
 
 // ---------------------------------------------------------------- the table
 

@@ -1,5 +1,5 @@
 [package]
-name = "opentabletop-engine"
+name = "opengamenight-engine"
 description = "The table, its rules hooks and the engine's own rules, without I/O"
 edition.workspace = true
 version.workspace = true

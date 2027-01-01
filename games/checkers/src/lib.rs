@@ -11,7 +11,7 @@
 
 mod think;
 
-use opentabletop_sdk::{
+use opengamenight_sdk::{
     Action, BotCtx, Cell, Filter, Game, GameResult, HandleCtx, Intent, Location, Name, NoNames,
     Object, ObjectId, Part, Rejection, SetupCtx, SpawnOptions, Value, ViewCtx, export_game, json,
 };
@@ -178,8 +178,8 @@ struct State {
 }
 
 type Piece = Object<Checkers>;
-type Board = opentabletop_sdk::Grid<Checkers>;
-type SeenTable = opentabletop_sdk::SeenTable<Checkers>;
+type Board = opengamenight_sdk::Grid<Checkers>;
+type SeenTable = opengamenight_sdk::SeenTable<Checkers>;
 
 // ---------------------------------------------------------------- where pieces can go
 

@@ -1,6 +1,6 @@
 // Which panels this browser's player folded or unfolded, kept for next time.
 
-const KEY = "opentabletop.folds";
+const KEY = "opengamenight.folds";
 
 function saved(): Record<string, boolean> {
   try {

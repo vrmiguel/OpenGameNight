@@ -26,7 +26,7 @@
 
 mod think;
 
-use opentabletop_sdk::{
+use opengamenight_sdk::{
     Action, BotCtx, Cell, Filter, Game, GameResult, HandleCtx, Intent, Location, Name, NoNames,
     ObjectId, Panel, PanelPlace, Part, Rejection, SetupCtx, SpawnOptions, TableCell, Tone, UiNode,
     Value, ViewCtx, button, export_game, json, primary_button, row, text_in,
@@ -376,11 +376,11 @@ impl State {
 }
 
 type Ctx = HandleCtx<LastTwig>;
-type SeenTable = opentabletop_sdk::SeenTable<LastTwig>;
+type SeenTable = opengamenight_sdk::SeenTable<LastTwig>;
 
 // ---------------------------------------------------------------- rows of cards
 
-type Card = opentabletop_sdk::Object<LastTwig>;
+type Card = opengamenight_sdk::Object<LastTwig>;
 
 fn cards(table: &SeenTable, seat: Seat) -> Vec<Card> {
     table.objects(&Filter::new().grid(Grid::Row(seat)))

@@ -3,7 +3,7 @@
 #   fly deploy --ha=false -c fly.typescript.toml
 # A deploy ends every game being played.
 
-app = "opentabletop-typescript"
+app = "opengamenight-typescript"
 primary_region = "gru"
 kill_signal = "SIGTERM"
 kill_timeout = "10s"

@@ -11,7 +11,7 @@
 //! - `ot_run(hook, payload) -> text`: runs a hook, and answers with an `Outcome`.
 //!   Both arguments are texts made with `ot_alloc`, now the module's to free.
 //!
-//! and may import three functions from `opentabletop`, and nothing else:
+//! and may import three functions from `opengamenight`, and nothing else:
 //!
 //! - `call(op, args) -> length`: one host call (see `Shared::op`). The answer
 //!   waits on the host's side, `length` bytes long; `FAILED` is set in the
@@ -80,9 +80,9 @@ impl Runtime {
         let engine = Engine::new(&config)?;
 
         let mut linker = Linker::new(&engine);
-        linker.func_wrap("opentabletop", "call", call)?;
-        linker.func_wrap("opentabletop", "take", take)?;
-        linker.func_wrap("opentabletop", "fault", fault)?;
+        linker.func_wrap("opengamenight", "call", call)?;
+        linker.func_wrap("opengamenight", "take", take)?;
+        linker.func_wrap("opengamenight", "fault", fault)?;
 
         let ticking = engine.clone();
         let ticker = thread::Builder::new()

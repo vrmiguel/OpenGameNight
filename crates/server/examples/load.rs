@@ -2,7 +2,7 @@
 //! process of its own, as on a machine with one processor, and plays in many rooms
 //! on it at once over WebSockets, at a person's pace.
 //!
-//!   cargo run --release -p opentabletop-server --example load -- \
+//!   cargo run --release -p opengamenight-server --example load -- \
 //!     <folder of packs> <pack's id> <options> <person's seat> <computer's seat> <zones> <rooms> <seconds>
 //!
 //! `options` is JSON. `zones`, separated by commas, are where the people take what
@@ -18,9 +18,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use common::{Client, TestServer};
-use opentabletop_engine::ui::{UiNode, buttons_in};
-use opentabletop_protocol::{ClientMessage, Location, Stage};
-use opentabletop_server::{Packs, PerAddress, Settings, serve};
+use opengamenight_engine::ui::{UiNode, buttons_in};
+use opengamenight_protocol::{ClientMessage, Location, Stage};
+use opengamenight_server::{Packs, PerAddress, Settings, serve};
 use serde_json::Value;
 use tokio::net::TcpListener;
 use tokio::time::sleep;
@@ -206,7 +206,7 @@ async fn act(me: &mut Client, plan: &Plan) -> Duration {
     since.elapsed()
 }
 
-fn location(object: &opentabletop_protocol::ClientObject) -> &Location {
+fn location(object: &opengamenight_protocol::ClientObject) -> &Location {
     &object.location
 }
 

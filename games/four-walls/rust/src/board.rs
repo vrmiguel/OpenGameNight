@@ -1,6 +1,6 @@
 //! What's on the board, and where that lets pieces go and walls be built.
 
-use opentabletop_sdk::{Cell, Location};
+use opengamenight_sdk::{Cell, Location};
 use serde::{Deserialize, Serialize};
 
 use crate::{FourWalls, Grid, Seat};

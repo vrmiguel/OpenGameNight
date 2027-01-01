@@ -1,7 +1,7 @@
 //! What `sdk/src/ui.ts` has to put panels together with.
 
-pub use opentabletop_engine::Panel;
-pub use opentabletop_engine::ui::{ButtonIcon, PanelPlace, TableCell, Tone, UiNode, button, text};
+pub use opengamenight_engine::Panel;
+pub use opengamenight_engine::ui::{ButtonIcon, PanelPlace, TableCell, Tone, UiNode, button, text};
 
 pub fn text_in(tone: Tone, text: impl Into<String>) -> UiNode {
     UiNode::Text {

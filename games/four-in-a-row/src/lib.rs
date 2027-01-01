@@ -14,7 +14,7 @@
 
 mod think;
 
-use opentabletop_sdk::{
+use opengamenight_sdk::{
     Action, BotCtx, Cell, Filter, Game, GameResult, HandleCtx, Intent, Location, Name, NoNames,
     ObjectId, Panel, PanelPlace, Part, Rejection, SetupCtx, SpawnOptions, Tone, Value, ViewCtx,
     export_game, json, text_in,
@@ -158,7 +158,7 @@ struct State {
     turn: Seat,
 }
 
-type SeenTable = opentabletop_sdk::SeenTable<FourInARow>;
+type SeenTable = opengamenight_sdk::SeenTable<FourInARow>;
 
 // ---------------------------------------------------------------- the frame
 

@@ -1303,7 +1303,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 
 [[package]]
-name = "opentabletop-engine"
+name = "opengamenight-engine"
 version = "0.1.0"
 dependencies = [
  "indexmap",
@@ -1315,7 +1315,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "opentabletop-physics"
+name = "opengamenight-physics"
 version = "0.1.0"
 dependencies = [
  "fastrand",
@@ -1323,21 +1323,21 @@ dependencies = [
 ]
 
 [[package]]
-name = "opentabletop-protocol"
+name = "opengamenight-protocol"
 version = "0.1.0"
 dependencies = [
- "opentabletop-engine",
- "opentabletop-protocol",
+ "opengamenight-engine",
+ "opengamenight-protocol",
  "serde",
  "serde_json",
  "ts-rs",
 ]
 
 [[package]]
-name = "opentabletop-script"
+name = "opengamenight-script"
 version = "0.1.0"
 dependencies = [
- "opentabletop-engine",
+ "opengamenight-engine",
  "rquickjs",
  "serde",
  "serde_json",
@@ -1347,17 +1347,17 @@ dependencies = [
 ]
 
 [[package]]
-name = "opentabletop-sdk"
+name = "opengamenight-sdk"
 version = "0.1.0"
 dependencies = [
- "opentabletop-engine",
- "opentabletop-sdk-derive",
+ "opengamenight-engine",
+ "opengamenight-sdk-derive",
  "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "opentabletop-sdk-derive"
+name = "opengamenight-sdk-derive"
 version = "0.1.0"
 dependencies = [
  "proc-macro2",
@@ -1366,7 +1366,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "opentabletop-server"
+name = "opengamenight-server"
 version = "0.1.0"
 dependencies = [
  "axum",
@@ -1374,10 +1374,10 @@ dependencies = [
  "fastrand",
  "futures-util",
  "getrandom 0.4.4",
- "opentabletop-engine",
- "opentabletop-physics",
- "opentabletop-protocol",
- "opentabletop-script",
+ "opengamenight-engine",
+ "opengamenight-physics",
+ "opengamenight-protocol",
+ "opengamenight-script",
  "reqwest",
  "serde",
  "serde_json",
@@ -1390,11 +1390,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "opentabletop-testing"
+name = "opengamenight-testing"
 version = "0.1.0"
 dependencies = [
- "opentabletop-engine",
- "opentabletop-script",
+ "opengamenight-engine",
+ "opengamenight-script",
  "serde_json",
 ]
 

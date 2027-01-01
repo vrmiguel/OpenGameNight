@@ -20,7 +20,7 @@
 
 mod think;
 
-use opentabletop_sdk::{
+use opengamenight_sdk::{
     Action, BotCtx, ButtonIcon, ButtonOptions, Cell, Filter, Game, GameResult, HandleCtx, Intent,
     Location, Name, NoNames, ObjectId, Panel, PanelPlace, Part, Rejection, SetupCtx, SpawnOptions,
     Tone, UiNode, Value, ViewCtx, button_with, export_game, hex_neighbours, json, primary_button,
@@ -208,7 +208,7 @@ impl State {
 }
 
 type Ctx = HandleCtx<Hex>;
-type SeenTable = opentabletop_sdk::SeenTable<Hex>;
+type SeenTable = opengamenight_sdk::SeenTable<Hex>;
 
 // ---------------------------------------------------------------- cells
 //

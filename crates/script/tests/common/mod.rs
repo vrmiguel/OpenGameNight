@@ -44,7 +44,7 @@ pub fn game(name: &str) -> Vec<u8> {
 pub fn misbehaving() -> &'static [u8] {
     static MODULE: OnceLock<Vec<u8>> = OnceLock::new();
     MODULE.get_or_init(|| {
-        let what = ["-p", "opentabletop-sdk", "--example", "misbehaving"];
+        let what = ["-p", "opengamenight-sdk", "--example", "misbehaving"];
         build(".", &what, "examples/misbehaving.wasm")
     })
 }
