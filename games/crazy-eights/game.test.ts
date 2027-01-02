@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { harness } from "../../sdk/testing/harness.ts";
 import game from "./game.ts";
+import type { Level } from "./think.ts";
 
 type Seat = "p1" | "p2" | "p3" | "p4";
 type H = ReturnType<typeof newGame>;
@@ -151,4 +152,89 @@ test("you can sort your own hand any time, without the rules", () => {
   assert.deepEqual(h.table.pile("hand-p2").objects.map((c) => c.proto), ["3D", "2D"]);
   assert.equal(h.state.turn, "p1");
   assert.deepEqual(h.log, []);
+});
+
+/** What the computer in `seat` does, in short: the card it plays, "draw", or a button. */
+function does(h: H, seat: Seat, level: Level): string {
+  const move = h.bot(seat, { level });
+  assert.ok(move?.kind === "move" || move?.kind === "button");
+  if (move.kind === "button") return move.button;
+  return "zone" in move.to && move.to.zone === "discard" ? h.table.object(move.object)!.proto : "draw";
+}
+
+/** Plays a whole game between computers, each at its seat's level. */
+function computers(seed: number, levels: Partial<Record<Seat, Level>>): H {
+  const h = newGame(Object.keys(levels) as Seat[], seed);
+  for (let step = 0; !h.result; step++) {
+    assert.ok(step < 2000, `seed ${seed} never ends`);
+    const seat = h.state.turn;
+    const move = h.bot(seat, { level: levels[seat]! })!;
+    const verdict = move.kind === "button" ? h.press(seat, move.button) : move.kind === "move" ? h.move(seat, move.object, move.to) : null;
+    assert.ok(verdict?.ok, `seed ${seed}, step ${step}: ${JSON.stringify(move)}`);
+  }
+  return h;
+}
+
+test("computers play to the end, at every level and size of table", () => {
+  for (const level of ["easy", "medium", "hard"] as const) {
+    for (const seats of [["p1", "p2"], ["p1", "p2", "p3"], ["p1", "p2", "p3", "p4"]] as const) {
+      for (const seed of [1, 2, 3]) computers(seed, Object.fromEntries(seats.map((s) => [s, level])));
+    }
+  }
+});
+
+test("each level mostly beats the one below it", () => {
+  // It's a game of luck, so it takes many to tell.
+  const games = 600;
+  for (const [better, worse] of [["medium", "easy"], ["hard", "medium"]] as const) {
+    let won = 0;
+    for (let g = 0; g < games; g++) {
+      const mine = g % 2 ? "p1" : "p2";
+      if (computers(g + 1, { p1: worse, p2: worse, [mine]: better }).result!.winners[0] === mine) won++;
+    }
+    assert.ok(won > 0.54 * games, `${better} won ${won} of ${games} against ${worse}`);
+  }
+});
+
+test("the computer draws when it can't play, and passes when there's nothing to draw", () => {
+  for (const level of ["easy", "medium", "hard"] as const) {
+    const h = newGame();
+    arrange(h, { hands: { p1: ["KS"], p2: ["2D"] }, discard: ["9H"], stock: ["7C"] });
+    assert.equal(does(h, "p1", level), "draw");
+    arrange(h, { hands: { p1: ["KS"], p2: ["2D"] }, discard: ["9H"], stock: [] });
+    assert.equal(does(h, "p1", level), "pass");
+    assert.equal(h.bot("p2"), null, "not its turn");
+  }
+});
+
+test("the computer keeps its eights, and names a suit that it has", () => {
+  for (const level of ["medium", "hard"] as const) {
+    const h = newGame();
+    arrange(h, { hands: { p1: ["8C", "9D", "4S", "5S"], p2: ["3D", "KS"] }, discard: ["9H"] });
+    assert.equal(does(h, "p1", level), "9D");
+    arrange(h, { hands: { p1: ["8C", "4S", "5S"], p2: ["3D", "KS"] }, discard: ["9H"] });
+    assert.equal(does(h, "p1", level), "8C");
+    assert.ok(play(h, "p1", "8C").ok);
+    assert.equal(does(h, "p1", level), "suit:S");
+  }
+});
+
+test("hard leaves the others a suit that there are few more of", () => {
+  // One card of each suit to play, and one more of each to keep; but most of the clubs are gone.
+  const h = newGame();
+  arrange(h, {
+    hands: { p1: ["9S", "2S", "9C", "3C"], p2: ["4D", "5D"] },
+    discard: ["AC", "4C", "5C", "6C", "7C", "10C", "JC", "9H"],
+  });
+  assert.equal(does(h, "p1", "medium"), "9S", "the first of equals");
+  assert.equal(does(h, "p1", "hard"), "9C");
+});
+
+test("the computer can't tell what the others hold, or what's next in the stock", () => {
+  const choice = (theirs: string[], stock: string[]) => {
+    const h = newGame();
+    arrange(h, { hands: { p1: ["9S", "2S", "9C", "3H"], p2: theirs }, discard: ["9H"], stock });
+    return does(h, "p1", "hard");
+  };
+  assert.equal(choice(["KC", "QC"], ["KS", "QS"]), choice(["KS", "QS"], ["KC", "QC"]));
 });

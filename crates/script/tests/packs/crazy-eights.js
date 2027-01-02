@@ -52,6 +52,32 @@ var pack = (() => {
     return seats[(seats.indexOf(seat) + 1) % seats.length];
   }
 
+  // games/crazy-eights/think.ts
+  var EIGHT = 7;
+  var suitOf = (card) => Math.floor(card / 13);
+  var rankOf = (card) => card % 13;
+  var DECK = Array.from({ length: 52 }, (_, card) => card);
+  var inSuit = (cards, suit) => cards.filter((c) => suitOf(c) === suit && rankOf(c) !== EIGHT).length;
+  var unseen = ({ hand: hand2, discard }) => DECK.filter((c) => !hand2.includes(c) && !discard.includes(c));
+  function worthOfSuit(seen, suit, level) {
+    const mine = inSuit(seen.hand, suit);
+    return level === "hard" ? mine - inSuit(unseen(seen), suit) : mine;
+  }
+  function worthOfCard(seen, card, level) {
+    if (rankOf(card) === EIGHT) return -Infinity;
+    const same = level === "hard" ? unseen(seen).filter((c) => rankOf(c) === rankOf(card)).length : 0;
+    return worthOfSuit(seen, suitOf(card), level) - same;
+  }
+  var best = (from, worth) => from.reduce((a, b) => worth(b) > worth(a) ? b : a);
+  function chooseCard(seen, playable2, level, random) {
+    return level === "easy" ? random.pick(playable2) : best(playable2, (card) => worthOfCard(seen, card, level));
+  }
+  function chooseSuit(seen, level, random) {
+    if (level === "easy") return random.int(0, 3);
+    const held = [0, 1, 2, 3].filter((suit) => inSuit(seen.hand, suit));
+    return best(held.length ? held : [0, 1, 2, 3], (suit) => worthOfSuit(seen, suit, level));
+  }
+
   // games/crazy-eights/game.ts
   var SEATS = ["p1", "p2", "p3", "p4"];
   var RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
@@ -71,6 +97,9 @@ var pack = (() => {
       { id: "p4", name: "Player 4", color: "#a26", side: 270 }
     ],
     minPlayers: 2,
+    options: {
+      level: { label: "Difficulty", choices: ["easy", "medium", "hard"], default: "medium", perComputer: true }
+    },
     assets: {
       cover: { kind: "image", path: "cover.webp" },
       faces: { kind: "cardSheet", path: "cards.svg", cols: 13, rows: 4, back: "back" },
@@ -91,15 +120,16 @@ var pack = (() => {
       ...Object.fromEntries(SEATS.map((s) => [`hand-${s}`, { kind: "hand", owner: s }]))
     }
   });
-  var rankOf = (c) => c.slice(0, -1);
-  var suitOf = (c) => c.slice(-1);
-  var label = (c) => rankOf(c) + SUIT_NAME[suitOf(c)];
+  var rankOf2 = (c) => c.slice(0, -1);
+  var suitOf2 = (c) => c.slice(-1);
+  var numberOf = (c) => SUITS.indexOf(suitOf2(c)) * 13 + RANKS.indexOf(rankOf2(c));
+  var label = (c) => rankOf2(c) + SUIT_NAME[suitOf2(c)];
   var hand = (seat) => `hand-${seat}`;
   var name = (seat) => manifest.seats.find((s) => s.id === seat).name;
   function playable(table, state, card) {
     const top = table.pile("discard").top()?.proto;
     if (!card || !top) return false;
-    return rankOf(card) === "8" || suitOf(card) === (state.suit ?? suitOf(top)) || rankOf(card) === rankOf(top);
+    return rankOf2(card) === "8" || suitOf2(card) === (state.suit ?? suitOf2(top)) || rankOf2(card) === rankOf2(top);
   }
   var canPlay = (table, state, seat) => table.pile(hand(seat)).objects.some((c) => playable(table, state, c.proto));
   var canPass = (table, state, seat) => !state.choosing && seat === state.turn && !canPlay(table, state, seat) && table.pile("stock").objects.length === 0;
@@ -111,7 +141,7 @@ var pack = (() => {
       for (let i = 0; i < deal; i++)
         for (const seat of seats) table.move(table.pile("stock").top().id, { zone: hand(seat) });
       let starter = table.move(table.pile("stock").top().id, { zone: "discard" });
-      while (rankOf(starter.proto) === "8") {
+      while (rankOf2(starter.proto) === "8") {
         table.move(starter.id, { zone: "stock", index: random.int(0, table.pile("stock").objects.length) });
         starter = table.move(table.pile("stock").top().id, { zone: "discard" });
       }
@@ -150,7 +180,7 @@ var pack = (() => {
         if (table.pile(hand(seat)).objects.length === 0) {
           return ctx.end({ winners: [seat], reason: `${name(seat)} played their last card.`, points: { [seat]: 1 } });
         }
-        if (rankOf(card) === "8") state.choosing = true;
+        if (rankOf2(card) === "8") state.choosing = true;
         else next();
         return;
       }
@@ -180,6 +210,19 @@ var pack = (() => {
       }
       if (zoneOf(card.location) === hand(seat) && playable(table, state, card.proto)) return [{ zone: "discard" }];
       return [];
+    },
+    bot(seat, { table, state, options, random }) {
+      const mine = table.pile(hand(seat)).objects;
+      const numbers = (cards) => cards.flatMap((c) => c.proto ? [numberOf(c.proto)] : []);
+      const seen = { hand: numbers(mine), discard: numbers(table.pile("discard").objects) };
+      if (state.choosing) return { kind: "button", button: `suit:${SUITS[chooseSuit(seen, options.level, random)]}` };
+      const can = numbers(mine.filter((c) => playable(table, state, c.proto)));
+      if (can.length) {
+        const card = chooseCard(seen, can, options.level, random);
+        return { kind: "move", object: mine.find((c) => numberOf(c.proto) === card).id, to: { zone: "discard" } };
+      }
+      const top = table.pile("stock").top();
+      return top ? { kind: "move", object: top.id, to: { zone: hand(seat) } } : { kind: "button", button: "pass" };
     },
     status(seat, { table, state, result }) {
       if (result) return `${name(result.winners[0])} wins`;

@@ -287,6 +287,25 @@ test("Crazy Eights: a card dragged along the hand moves there", async ({ table }
     .toBe(cards.length - 1);
 });
 
+test("Crazy Eights alone against the computer", async ({ table }) => {
+  test.slow();
+  const [ana] = await table.sitDown("Crazy Eights", 1, { start: false });
+  await ana!.button("Add computer as Player 2").click();
+  await begin(ana!);
+  const answered = ana!.log.filter({ hasText: "Computer plays" }).first();
+  // She may have to draw a few times, or name a suit, before it's the computer's turn.
+  for (let step = 0; step < 20 && !(await answered.isVisible()); step++) {
+    await expect(ana!.page.locator(".status.mine").or(answered).first()).toBeVisible();
+    if (await ana!.button("♠").isVisible()) await ana!.button("♠").click();
+    else if (!(await answered.isVisible())) {
+      const cards = [...inZone(await ana!.things(), "stock").slice(-1), ...(await hand(ana!))];
+      await ana!.clickMarker((await ana!.firstMovable(cards.map((c) => c.id))).markers[0]!);
+    }
+    await ana!.page.waitForTimeout(400);
+  }
+  await expect(answered).toBeVisible();
+});
+
 test("Goofspiel: both bid at once, then the bids show", async ({ table }) => {
   const players = await table.sitDown("Goofspiel");
   for (const p of players) {

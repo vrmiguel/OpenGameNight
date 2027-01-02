@@ -31,6 +31,18 @@
     }
   ],
   "minPlayers": 2,
+  "options": {
+    "level": {
+      "label": "Difficulty",
+      "choices": [
+        "easy",
+        "medium",
+        "hard"
+      ],
+      "default": "medium",
+      "perComputer": true
+    }
+  },
   "assets": {
     "cover": {
       "kind": "image",

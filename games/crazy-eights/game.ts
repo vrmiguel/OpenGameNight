@@ -7,8 +7,10 @@
 // shuffled into a new stock. If neither has cards, pass. First to empty their hand
 // wins.
 //
+// The computer can play any seat, at three levels: see think.ts.
+//
 // This pack exercises decks, shuffling, hands, face-down cards, per-seat views,
-// and a modal prompt.
+// a modal prompt and a computer player.
 
 import {
   button,
@@ -24,6 +26,7 @@ import {
   type SeenTable,
   zoneOf,
 } from "../../sdk/src/index.ts";
+import { chooseCard, chooseSuit } from "./think.ts";
 
 const SEATS = ["p1", "p2", "p3", "p4"] as const;
 const RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"] as const;
@@ -48,6 +51,9 @@ const manifest = defineManifest({
     { id: "p4", name: "Player 4", color: "#a26", side: 270 },
   ],
   minPlayers: 2,
+  options: {
+    level: { label: "Difficulty", choices: ["easy", "medium", "hard"], default: "medium", perComputer: true },
+  },
   assets: {
     cover: { kind: "image", path: "cover.webp" },
     faces: { kind: "cardSheet", path: "cards.svg", cols: 13, rows: 4, back: "back" },
@@ -84,6 +90,8 @@ type State = {
 
 const rankOf = (c: Card) => c.slice(0, -1) as Rank;
 const suitOf = (c: Card) => c.slice(-1) as Suit;
+/** Its place on the sheet of faces. */
+const numberOf = (c: Card) => SUITS.indexOf(suitOf(c)) * 13 + RANKS.indexOf(rankOf(c));
 const label = (c: Card) => rankOf(c) + SUIT_NAME[suitOf(c)];
 const hand = (seat: Seat) => `hand-${seat}` as const;
 const name = (seat: Seat) => manifest.seats.find((s) => s.id === seat)!.name;
@@ -195,6 +203,20 @@ export default defineGame(manifest, {
     }
     if (zoneOf(card.location) === hand(seat) && playable(table, state, card.proto)) return [{ zone: "discard" }];
     return [];
+  },
+
+  bot(seat, { table, state, options, random }) {
+    const mine = table.pile(hand(seat)).objects;
+    const numbers = (cards: readonly { proto: Card | null }[]) => cards.flatMap((c) => (c.proto ? [numberOf(c.proto)] : []));
+    const seen = { hand: numbers(mine), discard: numbers(table.pile("discard").objects) };
+    if (state.choosing) return { kind: "button", button: `suit:${SUITS[chooseSuit(seen, options.level, random)]!}` };
+    const can = numbers(mine.filter((c) => playable(table, state, c.proto)));
+    if (can.length) {
+      const card = chooseCard(seen, can, options.level, random);
+      return { kind: "move", object: mine.find((c) => numberOf(c.proto!) === card)!.id, to: { zone: "discard" } };
+    }
+    const top = table.pile("stock").top();
+    return top ? { kind: "move", object: top.id, to: { zone: hand(seat) } } : { kind: "button", button: "pass" };
   },
 
   status(seat, { table, state, result }) {
